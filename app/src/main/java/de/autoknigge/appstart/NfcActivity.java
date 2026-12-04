@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.ArrayList;
 import android.view.HapticFeedbackConstants;
 import android.os.Looper;
+import android.widget.Toast;
 import android.os.Handler;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
@@ -32,12 +33,26 @@ public class NfcActivity extends Activity {
             return;
         }
         String uid = uid(tag);
+        SharedPreferences app = getSharedPreferences("app", MODE_PRIVATE);
+        if (app.getStringSet("stopTags", Collections.emptySet()).contains(uid)) {
+            Runner.stopAll(this);
+            Toast.makeText(this, "AppStart: alles gestoppt (NFC-Tag)", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+        boolean startAll = app.getStringSet("tags", Collections.emptySet()).contains(uid);
         List<String> start = new ArrayList<>(); // IDs
         StringBuilder message = new StringBuilder();
+        StringBuilder stopped = new StringBuilder();
         for (String name : Routines.names(this)) {
             String id = Routines.id(this, name);
             SharedPreferences p = Routines.prefs(this, id);
-            if (!p.getStringSet("tags", Collections.emptySet()).contains(uid)) continue;
+            if (p.getStringSet("stopTags", Collections.emptySet()).contains(uid)) {
+                Runner.stop(this, id);
+                stopped.append(' ').append(name);
+                continue;
+            }
+            if (!startAll && !p.getStringSet("tags", Collections.emptySet()).contains(uid)) continue;
             if (!p.getBoolean("active", false)) {
                 message.append("• ").append(name).append(": nicht aktiv\n");
             } else if (!Plan.dayAllowed(p, Calendar.getInstance())) {
@@ -46,6 +61,11 @@ public class NfcActivity extends Activity {
                 message.append("• ").append(name).append(": startet gleich\n");
                 start.add(id);
             }
+        }
+        if (stopped.length() > 0) {
+            Toast.makeText(this, "AppStart: gestoppt:" + stopped, Toast.LENGTH_LONG).show();
+            finish();
+            return;
         }
         if (message.length() == 0) message.append("Dieser Tag ist keiner Routine zugeordnet.");
 

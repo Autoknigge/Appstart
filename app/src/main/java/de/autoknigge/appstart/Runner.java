@@ -127,6 +127,32 @@ final class Runner {
         }, delay);
     }
 
+    /** Bricht laufende und wartende Routinen ab und geht zum Startbildschirm. */
+    static void stopAll(Context context) {
+        queue.clear();
+        Context c = context.getApplicationContext();
+        if (stop == null) home(context);
+        else abort(c);
+    }
+
+    /** Stoppt nur diese Routine; läuft sie nicht, passiert nichts. */
+    static void stop(Context context, String id) {
+        queue.remove(id);
+        if (stop != null && id.equals(running)) abort(context.getApplicationContext());
+    }
+
+    private static void abort(Context c) {
+        handler.removeCallbacksAndMessages(null);
+        home(c);
+        handler.postDelayed(() -> finish(c), 1000);
+    }
+
+    private static void home(Context c) {
+        c.startActivity(new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_HOME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
     private static void finish(Context c) {
         handler.removeCallbacksAndMessages(null);
         if (stop != null) c.getSystemService(WindowManager.class).removeView(stop);

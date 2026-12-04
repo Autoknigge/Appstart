@@ -118,16 +118,50 @@ final class Plan {
         return (p.getInt("days", 127) & (1 << bit)) != 0;
     }
 
+    /** Nächster Stopp-Zeitpunkt, 0 = keiner. Gilt täglich. */
+    static long nextStop(SharedPreferences p) {
+        if (!p.getBoolean("active", false)) return 0;
+        List<Integer> offsets = new ArrayList<>();
+        List<Integer> times = parseTimes(p.getString("stopTimes", ""));
+        if (times != null) offsets.addAll(times);
+        List<Integer> to = parseTimes(p.getString("to", ""));
+        if (p.getBoolean("stopAtEnd", false) && to != null && !to.isEmpty())
+            offsets.add(to.get(0) + 1); // eine Minute später, damit der letzte Start noch erfolgt
+        long now = System.currentTimeMillis();
+        long best = Long.MAX_VALUE;
+        for (int day = 0; day <= 1; day++) {
+            for (int offset : offsets) {
+                Calendar cal = Calendar.getInstance();
+                cal.setTimeInMillis(now);
+                cal.add(Calendar.DAY_OF_MONTH, day);
+                cal.set(Calendar.HOUR_OF_DAY, offset / 60 % 24);
+                cal.set(Calendar.MINUTE, offset % 60);
+                cal.set(Calendar.SECOND, 0);
+                cal.set(Calendar.MILLISECOND, 0);
+                long at = cal.getTimeInMillis();
+                if (at > now) best = Math.min(best, at);
+            }
+        }
+        return best == Long.MAX_VALUE ? 0 : best;
+    }
+
     /** Jede Routine hat ihren eigenen Wecker. */
     static void schedule(Context c) {
         for (String name : Routines.names(c)) schedule(c, Routines.id(c, name));
     }
 
     static void schedule(Context c, String id) {
+        schedule(c, id, "routine");
+        schedule(c, id, "stop");
+    }
+
+    /** kind: "routine" (Start) oder "stop". */
+    static void schedule(Context c, String id, String kind) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
-        PendingIntent pi = alarm(c, id);
+        PendingIntent pi = alarm(c, id, kind);
         am.cancel(pi);
-        long at = next(Routines.prefs(c, id));
+        SharedPreferences p = Routines.prefs(c, id);
+        long at = kind.equals("stop") ? nextStop(p) : next(p);
         if (at == 0) return;
         if (android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms())
             am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
@@ -136,11 +170,13 @@ final class Plan {
     }
 
     static void cancel(Context c, String id) {
-        c.getSystemService(AlarmManager.class).cancel(alarm(c, id));
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        am.cancel(alarm(c, id, "routine"));
+        am.cancel(alarm(c, id, "stop"));
     }
 
-    private static PendingIntent alarm(Context c, String id) {
-        Intent i = new Intent(c, AlarmReceiver.class).setData(Uri.parse("appstart://routine/" + id));
+    private static PendingIntent alarm(Context c, String id, String kind) {
+        Intent i = new Intent(c, AlarmReceiver.class).setData(Uri.parse("appstart://" + kind + "/" + id));
         return PendingIntent.getBroadcast(c, 0, i,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }

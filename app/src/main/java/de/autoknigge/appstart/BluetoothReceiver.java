@@ -22,9 +22,13 @@ public class BluetoothReceiver extends BroadcastReceiver {
         for (String name : Routines.names(c)) {
             String id = Routines.id(c, name);
             SharedPreferences p = Routines.prefs(c, id);
-            if (!p.getBoolean("active", false) || !p.getBoolean(key, false)
-                    || !p.getStringSet("btDevices", Collections.emptySet()).contains(device.getAddress())
-                    || !Plan.dayAllowed(p, Calendar.getInstance())) continue;
+            if (!p.getBoolean("active", false)
+                    || !p.getStringSet("btDevices", Collections.emptySet()).contains(device.getAddress())) continue;
+            if (p.getBoolean(key.equals("btOn") ? "stopBtOn" : "stopBtOff", false)) {
+                Runner.stop(c, id);
+                continue;
+            }
+            if (!p.getBoolean(key, false) || !Plan.dayAllowed(p, Calendar.getInstance())) continue;
             // kurze Funkabbrüche nicht doppelt auslösen
             if (now - p.getLong(key + "Last", 0) < 60000) continue;
             p.edit().putLong(key + "Last", now).apply();

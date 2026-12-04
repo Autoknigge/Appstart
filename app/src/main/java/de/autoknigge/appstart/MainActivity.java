@@ -66,8 +66,8 @@ public class MainActivity extends Activity {
     private static final int GREEN = 0xFF276221;
     private static final int GREEN_END = 0xFF5BB450;
     private LinearLayout box;
-    private EditText times, minutes, from, to, seconds, gap, links;
-    private Switch active, together, onBoot, btOn, btOff, needLocation;
+    private EditText times, minutes, from, to, seconds, gap, links, stopTimes;
+    private Switch active, together, onBoot, btOn, btOff, needLocation, stopBtOn, stopBtOff, stopAtEnd;
     private final ToggleButton[] days = new ToggleButton[7];
     private LinearLayout week, monthBox, yearBox;
     private EditText monthDay, date;
@@ -188,14 +188,25 @@ public class MainActivity extends Activity {
         btOn = toggle("Bei Bluetooth-Verbindung starten", "btOn");
         btOff = toggle("Bei Bluetooth-Trennung starten", "btOff");
         button("Bluetooth-Geräte auswählen", this::pickDevices);
-        button("NFC-/RFID-Tag anlernen", this::learnTag);
-        button("Angelernte Tags entfernen", () -> {
-            Plan.prefs(this).edit().remove("tags").apply();
-            toast("Tags dieser Routine entfernt");
+        button("NFC-/RFID-Tag anlernen (Starten)", () -> chooseTagScope(false));
+        button("Tags dieser Routine entfernen", () -> {
+            Plan.prefs(this).edit().remove("tags").remove("stopTags").apply();
+            getSharedPreferences("app", MODE_PRIVATE).edit().remove("stopTags").remove("tags").apply();
+            toast("Tags dieser Routine und Tags „für alle“ entfernt");
         });
         text("Optional, Start mit einem Tipp: Zweimal vom oberen Bildschirmrand nach unten wischen, "
                 + "die Symbole bearbeiten und „AppStart starten“ dazuziehen. "
                 + "Das Symbol startet die angezeigte Routine.");
+
+        tile(page, "Stoppen", GREEN, 0xFF5BB450, Color.WHITE);
+        stopBtOn = toggle("Bei Bluetooth-Verbindung stoppen", "stopBtOn");
+        stopBtOff = toggle("Bei Bluetooth-Trennung stoppen", "stopBtOff");
+        stopAtEnd = toggle("Am Ende des Zeitfensters stoppen", "stopAtEnd");
+        text("Stopp-Uhrzeiten täglich (z. B. 18:00)");
+        stopTimes = field(Plan.prefs(this).getString("stopTimes", ""), InputType.TYPE_CLASS_TEXT);
+        button("Stopp-Tag anlernen", () -> chooseTagScope(true));
+        text("Bluetooth nutzt die unter „Auslöser“ gewählten Geräte. Auch das Symbol „AppStart stoppen“ "
+                + "in den Schnelleinstellungen stoppt alles. Apps werden nicht beendet.");
 
         tile(page, "Starten", 0xFFD47E30, 0xFFFFB27A, DARK);
         active = toggle("Routine aktiv (alle automatischen Auslöser)", "active");
@@ -434,12 +445,24 @@ public class MainActivity extends Activity {
             toast("Bitte gültige Web-Adressen eingeben, eine je Zeile");
             return false;
         }
+        if (Plan.parseTimes(stopTimes.getText().toString().trim()) == null) {
+            toast("Stopp-Uhrzeit bitte als 18:00");
+            return false;
+        }
+        if ((btOn.isChecked() && stopBtOn.isChecked()) || (btOff.isChecked() && stopBtOff.isChecked())) {
+            toast("Dasselbe Bluetooth-Ereignis kann nicht starten und stoppen");
+            return false;
+        }
         if (repeat == 2 && Plan.parseDate(date.getText().toString()) == null) {
             toast("Datum bitte als 24.12.");
             return false;
         }
         Plan.prefs(this).edit()
                 .putInt("repeat", repeat)
+                .putString("stopTimes", stopTimes.getText().toString().trim())
+                .putBoolean("stopBtOn", stopBtOn.isChecked())
+                .putBoolean("stopBtOff", stopBtOff.isChecked())
+                .putBoolean("stopAtEnd", stopAtEnd.isChecked())
                 .putString("links", links.getText().toString().trim())
                 .putInt("monthDay", Math.max(1, Math.min(31, number(monthDay, 1))))
                 .putString("date", date.getText().toString().trim())
@@ -562,7 +585,52 @@ public class MainActivity extends Activity {
         return row;
     }
 
-    private void learnTag() {
+    /** Für welche Routinen soll der Tag gelten? */
+    private void chooseTagScope(boolean stopTag) {
+        if (!save()) return;
+        List<String> names = Routines.names(this);
+        String[] labels = new String[names.size() + 1];
+        boolean[] checked = new boolean[labels.length];
+        labels[0] = "Alle Routinen (auch künftige)";
+        for (int i = 0; i < names.size(); i++) {
+            labels[i + 1] = names.get(i);
+            checked[i + 1] = names.get(i).equals(Routines.currentName(this));
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(stopTag ? "Tag stoppt …" : "Tag startet …")
+                .setMultiChoiceItems(labels, checked, (d, i, on) -> checked[i] = on)
+                .setNegativeButton("Abbrechen", null)
+                .setPositiveButton("Weiter", (d, w) -> {
+                    List<String> ids = new ArrayList<>();
+                    for (int i = 0; i < names.size(); i++)
+                        if (checked[i + 1]) ids.add(Routines.id(this, names.get(i)));
+                    if (!checked[0] && ids.isEmpty()) toast("Nichts ausgewählt");
+                    else learnTag(stopTag, checked[0], ids);
+                })
+                .show();
+    }
+
+    private void addTag(android.content.SharedPreferences p, String key, String uid, boolean add) {
+        Set<String> tags = new HashSet<>(p.getStringSet(key, Collections.emptySet()));
+        if (add ? tags.add(uid) : tags.remove(uid)) p.edit().putStringSet(key, tags).apply();
+    }
+
+    /** Neu anlernen ersetzt die bisherige Zuordnung des Tags. */
+    private void assignTag(String uid, boolean stopTag, boolean all, List<String> ids) {
+        android.content.SharedPreferences app = getSharedPreferences("app", MODE_PRIVATE);
+        String key = stopTag ? "stopTags" : "tags";
+        addTag(app, "tags", uid, false);
+        addTag(app, "stopTags", uid, false);
+        for (String name : Routines.names(this)) {
+            android.content.SharedPreferences p = Routines.prefs(this, Routines.id(this, name));
+            addTag(p, "tags", uid, false);
+            addTag(p, "stopTags", uid, false);
+        }
+        if (all) addTag(app, key, uid, true);
+        else for (String id : ids) addTag(Routines.prefs(this, id), key, uid, true);
+    }
+
+    private void learnTag(boolean stopTag, boolean all, List<String> ids) {
         NfcAdapter nfc = NfcAdapter.getDefaultAdapter(this);
         if (nfc == null) { toast("Dieses Gerät hat kein NFC"); return; }
         if (!nfc.isEnabled()) {
@@ -577,10 +645,8 @@ public class MainActivity extends Activity {
         dialog.show();
         nfc.enableReaderMode(this, tag -> runOnUiThread(() -> {
             if (!dialog.isShowing()) return;
-            Set<String> tags = new HashSet<>(Plan.prefs(this).getStringSet("tags", Collections.emptySet()));
-            tags.add(NfcActivity.uid(tag));
-            Plan.prefs(this).edit().putStringSet("tags", tags).apply();
-            toast("Tag angelernt. Routine muss aktiv sein.");
+            assignTag(NfcActivity.uid(tag), stopTag, all, ids);
+            toast(stopTag ? "Stopp-Tag angelernt" : "Tag angelernt. Routinen müssen aktiv sein.");
             // erst Tag wegnehmen lassen, sonst löst er sofort aus
             new Handler(Looper.getMainLooper()).postDelayed(dialog::dismiss, 2000);
         }), NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B

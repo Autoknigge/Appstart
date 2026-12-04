@@ -9,7 +9,9 @@ public class AlarmReceiver extends BroadcastReceiver {
     public void onReceive(Context c, Intent intent) {
         String id = intent.getData() == null ? null : intent.getData().getLastPathSegment();
         if (id == null) return;
-        Plan.schedule(c, id); // nur den eigenen Wecker neu stellen
-        if (Routines.prefs(c, id).getBoolean("active", false)) Runner.run(c, id);
+        String kind = intent.getData().getHost();
+        Plan.schedule(c, id, kind); // nur den eigenen Wecker neu stellen
+        if ("stop".equals(kind)) Runner.stop(c, id);
+        else if (Routines.prefs(c, id).getBoolean("active", false)) Runner.run(c, id);
     }
 }
