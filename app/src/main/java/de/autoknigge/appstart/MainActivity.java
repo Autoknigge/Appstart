@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.nfc.NfcAdapter;
 import android.os.Handler;
 import android.os.Looper;
@@ -59,7 +60,11 @@ public class MainActivity extends Activity {
     private static final int FOREST = 0xFF0B2A21;
     private static final int GOLD = 0xFFE3B341;
     private static final int LIGHT = 0xFFEAF2EE;
-    private static final int DARK = 0xFF14231B;
+    private static final int DARK = 0xFF000000;
+    private static final int ORANGE = 0xFFEC9006;
+    private static final int ORANGE_END = 0xFFDC6601;
+    private static final int GREEN = 0xFF276221;
+    private static final int GREEN_END = 0xFF5BB450;
     private LinearLayout box;
     private EditText times, minutes, from, to, seconds, gap;
     private Switch active, together, onBoot, btOn, btOff;
@@ -101,17 +106,19 @@ public class MainActivity extends Activity {
         devices.addAll(Plan.prefs(this).getStringSet("btDevices", Collections.emptySet()));
 
         tile(page, "Routine: " + Routines.currentName(this), 0xFF123A2E, 0xFF2B5848, LIGHT);
-        button("Routine wechseln", this::switchRoutine);
-        button("Neue Routine", this::newRoutine);
-        button("Diese Routine löschen", this::deleteRoutine);
+        LinearLayout squares = new LinearLayout(this);
+        box.addView(squares);
+        square(squares, "⇄\nRoutine\nwechseln", this::switchRoutine);
+        square(squares, "＋\nNeue\nRoutine", this::newRoutine);
+        square(squares, "✕\nRoutine\nlöschen", this::deleteRoutine);
 
-        tile(page, "Apps", 0xFF84B067, 0xFFA6C98B, DARK);
+        tile(page, "Apps", GREEN, 0xFF5BB450, Color.WHITE);
         button("Apps auswählen", this::pickApps);
         chosen = new LinearLayout(this);
         chosen.setOrientation(LinearLayout.VERTICAL);
         box.addView(chosen);
 
-        tile(page, "Zeitplan", 0xFFFFBF00, 0xFFFFD866, DARK);
+        tile(page, "Zeitplan", ORANGE, 0xFFFFC266, DARK);
         text("Uhrzeiten täglich (z. B. 7:00, 18:30)");
         times = field(Plan.prefs(this).getString("times", ""), InputType.TYPE_CLASS_TEXT);
         text("Alle … Minuten (0 = aus)");
@@ -135,10 +142,10 @@ public class MainActivity extends Activity {
             b.setMinWidth(0);
             b.setMinimumWidth(0);
             b.setOnCheckedChangeListener((v, on) -> {
-                v.setBackground(round(on ? FOREST : 0x33FFFFFF, FOREST, 10));
+                v.setBackground(on ? framed(FOREST, FOREST, 10) : framed(0xFFFFD79A, 0xFFF2B766, 10));
                 v.setTextColor(on ? GOLD : DARK);
             });
-            b.setBackground(round(0x33FFFFFF, FOREST, 10));
+            b.setBackground(framed(0xFFFFD79A, 0xFFF2B766, 10));
             b.setTextColor(DARK);
             b.setChecked((Plan.prefs(this).getInt("days", 127) & (1 << i)) != 0);
             days[i] = b;
@@ -161,14 +168,14 @@ public class MainActivity extends Activity {
         box = tile;
         showRepeat();
 
-        tile(page, "Ablauf", 0xFFE0CD95, 0xFFF0E3B8, DARK);
+        tile(page, "Ablauf", GREEN, 0xFF5BB450, Color.WHITE);
         together = toggle("Alle Apps direkt nacheinander öffnen", "together");
         text("Abstand beim direkten Öffnen in Sekunden (z. B. 5 bis 10)");
         gap = field("" + Plan.prefs(this).getInt("gap", 5), InputType.TYPE_CLASS_NUMBER);
         text("Wartezeit in Sekunden (je App bzw. nach dem gemeinsamen Öffnen, mindestens 5)");
         seconds = field("" + Plan.prefs(this).getInt("seconds", 30), InputType.TYPE_CLASS_NUMBER);
 
-        tile(page, "Auslöser", 0xFF00674F, 0xFF2FA283, LIGHT);
+        tile(page, "Auslöser", GREEN, 0xFF5BB450, Color.WHITE);
         onBoot = toggle("Nach Handy-Neustart starten", "onBoot");
         btOn = toggle("Bei Bluetooth-Verbindung starten", "btOn");
         btOff = toggle("Bei Bluetooth-Trennung starten", "btOff");
@@ -209,21 +216,81 @@ public class MainActivity extends Activity {
         ink = textColor;
         box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(16), dp(8), dp(16), dp(16));
         float darken = textColor == DARK ? 0.8f : 0.6f;
         int end = Color.rgb((int) (Color.red(color) * darken), (int) (Color.green(color) * darken),
                 (int) (Color.blue(color) * darken));
-        GradientDrawable background = new GradientDrawable(
+        if (color == ORANGE) end = ORANGE_END;
+        if (color == GREEN) end = GREEN_END;
+        GradientDrawable shadow = new GradientDrawable();
+        shadow.setColor(0xFF010A06);
+        shadow.setCornerRadius(dp(18));
+        GradientDrawable light = new GradientDrawable();
+        light.setColor(line); // helle Kante oben links
+        light.setCornerRadius(dp(18));
+        GradientDrawable face = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR, new int[]{color, end});
-        background.setCornerRadius(dp(18));
-        background.setStroke(dp(1), line);
+        face.setCornerRadius(dp(17));
+        LayerDrawable background = new LayerDrawable(new Drawable[]{shadow, light, face});
+        background.setLayerInset(1, 0, 0, dp(4), dp(6));
+        background.setLayerInset(2, dp(2), dp(2), dp(4), dp(6));
         box.setBackground(background);
+        box.setPadding(dp(16), dp(8), dp(20), dp(22));
+        box.setElevation(dp(8));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(12);
         page.addView(box, lp);
         TextView head = text(title);
         head.setTextSize(19);
         head.setTypeface(Typeface.DEFAULT_BOLD);
+    }
+
+    /** Weiße Schrift fett mit dunklem Schatten, damit sie auch auf hellem Grün lesbar bleibt. */
+    private void readable(TextView v, int color) {
+        if (color != Color.WHITE) return;
+        v.setTypeface(Typeface.DEFAULT_BOLD);
+        v.setShadowLayer(dp(2), 0, dp(1), 0xE6000000);
+    }
+
+    /** Fläche mit feinem schwarzem Außen- und goldenem Innenrand. */
+    private LayerDrawable framed(int from, int to, int radius) {
+        GradientDrawable black = new GradientDrawable();
+        black.setColor(Color.BLACK);
+        black.setCornerRadius(dp(radius));
+        GradientDrawable gold = new GradientDrawable();
+        gold.setColor(GOLD);
+        gold.setCornerRadius(dp(radius - 1));
+        GradientDrawable face = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{from, to});
+        face.setCornerRadius(dp(radius - 3));
+        LayerDrawable layers = new LayerDrawable(new Drawable[]{black, gold, face});
+        layers.setLayerInset(1, dp(1), dp(1), dp(1), dp(1));
+        layers.setLayerInset(2, dp(3), dp(3), dp(3), dp(3));
+        return layers;
+    }
+
+    private LayerDrawable orange() {
+        return framed(ORANGE, ORANGE_END, 14);
+    }
+
+    private void square(LinearLayout row, String label, Runnable action) {
+        Button b = new Button(this) {
+            @Override
+            protected void onMeasure(int width, int height) {
+                super.onMeasure(width, width); // Höhe = Breite
+            }
+        };
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextColor(DARK);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setPadding(dp(4), dp(4), dp(4), dp(4));
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setBackground(orange());
+        b.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+        lp.setMargins(dp(4), dp(4), dp(4), 0);
+        row.addView(b, lp);
     }
 
     private GradientDrawable round(int fill, int line, int radius) {
@@ -366,14 +433,16 @@ public class MainActivity extends Activity {
             try {
                 ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
                 TextView row = appRow(new TextView(this), pm.getApplicationLabel(info), pm.getApplicationIcon(info));
-                row.setTextColor(DARK);
+                row.setTextColor(Color.WHITE);
+                readable(row, Color.WHITE);
                 chosen.addView(row);
             } catch (PackageManager.NameNotFoundException ignored) { }
         }
         if (chosen.getChildCount() == 0) {
             TextView none = new TextView(this);
             none.setText("Keine App ausgewählt");
-            none.setTextColor(DARK);
+            none.setTextColor(Color.WHITE);
+            readable(none, Color.WHITE);
             chosen.addView(none);
         }
         long next = Plan.next(Plan.prefs(this));
@@ -580,6 +649,7 @@ public class MainActivity extends Activity {
         Switch s = new Switch(this);
         s.setText(label);
         s.setTextColor(ink);
+        readable(s, ink);
         s.setPadding(0, dp(8), 0, dp(8));
         s.setChecked(Plan.prefs(this).getBoolean(key, false));
         box.addView(s);
@@ -635,6 +705,7 @@ public class MainActivity extends Activity {
         TextView v = new TextView(this);
         v.setText(s);
         v.setTextColor(ink);
+        readable(v, ink);
         v.setPadding(0, 24, 0, 8);
         box.addView(v);
         return v;
@@ -654,9 +725,9 @@ public class MainActivity extends Activity {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextColor(FOREST);
+        b.setTextColor(DARK);
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setBackground(round(GOLD, 0xFFF3D27A, 14));
+        b.setBackground(orange());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(8);
         b.setLayoutParams(lp);
