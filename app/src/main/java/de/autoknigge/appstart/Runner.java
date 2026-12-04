@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
+import android.location.LocationManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
@@ -34,11 +35,11 @@ final class Runner {
         SharedPreferences p = Routines.prefs(c, id);
         List<String> apps = Plan.apps(p);
         if (apps.isEmpty()) return;
-        running = id;
         if (!Settings.canDrawOverlays(c)) {
             Toast.makeText(c, "AppStart: Berechtigung „Über anderen Apps anzeigen“ fehlt", Toast.LENGTH_LONG).show();
             return;
         }
+        running = id;
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -56,6 +57,46 @@ final class Runner {
         });
         c.getSystemService(WindowManager.class).addView(stop, lp);
 
+        String name = name(c, id);
+        stop.setText("Stopp: " + name);
+        LocationManager location = c.getSystemService(LocationManager.class);
+        if (p.getBoolean("needLocation", false) && !location.isLocationEnabled()) {
+            stop.setText("Standort einschalten (Antippen bricht ab)");
+            c.startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            waitForLocation(c, p, apps, location, name, 30);
+        } else {
+            openApps(c, p, apps);
+        }
+    }
+
+    /** Alle 2 s prüfen; nach einer Minute geht es auch ohne Standort weiter. */
+    private static void waitForLocation(Context c, SharedPreferences p, List<String> apps,
+                                        LocationManager location, String name, int tries) {
+        handler.postDelayed(() -> {
+            if (location.isLocationEnabled() || tries <= 0) {
+                stop.setText("Stopp: " + name);
+                openApps(c, p, apps);
+            } else {
+                waitForLocation(c, p, apps, location, name, tries - 1);
+            }
+        }, 2000);
+    }
+
+    private static String name(Context c, String id) {
+        for (String n : Routines.names(c)) if (Routines.id(c, n).equals(id)) return n;
+        return "";
+    }
+
+    /** Für die Übersicht in der App. */
+    static String state(Context c) {
+        if (running == null) return "";
+        StringBuilder s = new StringBuilder("\nLäuft gerade: " + name(c, running));
+        for (String id : queue) s.append("\nWartet: ").append(name(c, id));
+        return s.toString();
+    }
+
+    private static void openApps(Context c, SharedPreferences p, List<String> apps) {
         long wait = Math.max(5, p.getInt("seconds", 30)) * 1000L;
         boolean together = p.getBoolean("together", false);
         long gap = Math.max(1, p.getInt("gap", 5)) * 1000L;

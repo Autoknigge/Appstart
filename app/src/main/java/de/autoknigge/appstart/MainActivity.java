@@ -67,7 +67,7 @@ public class MainActivity extends Activity {
     private static final int GREEN_END = 0xFF5BB450;
     private LinearLayout box;
     private EditText times, minutes, from, to, seconds, gap;
-    private Switch active, together, onBoot, btOn, btOff;
+    private Switch active, together, onBoot, btOn, btOff, needLocation;
     private final ToggleButton[] days = new ToggleButton[7];
     private LinearLayout week, monthBox, yearBox;
     private EditText monthDay, date;
@@ -77,7 +77,7 @@ public class MainActivity extends Activity {
     private boolean setupOpened;
     private static boolean setupShown;
     private final Set<String> devices = new HashSet<>();
-    private TextView status;
+    private TextView status, overview;
     private LinearLayout chosen;
     private String pendingExport;
     private final List<String> selected = new ArrayList<>();
@@ -111,6 +111,7 @@ public class MainActivity extends Activity {
         square(squares, "⇄\nRoutine\nwechseln", this::switchRoutine);
         square(squares, "＋\nNeue\nRoutine", this::newRoutine);
         square(squares, "✕\nRoutine\nlöschen", this::deleteRoutine);
+        overview = text("");
 
         tile(page, "Apps", GREEN, 0xFF5BB450, Color.WHITE);
         button("Apps auswählen", this::pickApps);
@@ -148,6 +149,7 @@ public class MainActivity extends Activity {
             b.setBackground(framed(0xFFFFD79A, 0xFFF2B766, 10));
             b.setTextColor(DARK);
             b.setChecked((Plan.prefs(this).getInt("days", 127) & (1 << i)) != 0);
+            b.setOnClickListener(this::buzz);
             days[i] = b;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1);
             lp.setMargins(dp(2), 0, dp(2), 0);
@@ -170,6 +172,7 @@ public class MainActivity extends Activity {
 
         tile(page, "Ablauf", GREEN, 0xFF5BB450, Color.WHITE);
         together = toggle("Alle Apps direkt nacheinander öffnen", "together");
+        needLocation = toggle("Vorher Standort prüfen (z. B. für Blitzer-Apps)", "needLocation");
         text("Abstand beim direkten Öffnen in Sekunden (z. B. 5 bis 10)");
         gap = field("" + Plan.prefs(this).getInt("gap", 5), InputType.TYPE_CLASS_NUMBER);
         text("Wartezeit in Sekunden (je App bzw. nach dem gemeinsamen Öffnen, mindestens 5)");
@@ -185,8 +188,9 @@ public class MainActivity extends Activity {
             Plan.prefs(this).edit().remove("tags").apply();
             toast("Tags dieser Routine entfernt");
         });
-        text("Schnellkachel: Schnelleinstellungen bearbeiten und „AppStart starten“ hineinziehen. "
-                + "Sie startet die angezeigte Routine.");
+        text("Optional, Start mit einem Tipp: Zweimal vom oberen Bildschirmrand nach unten wischen, "
+                + "die Symbole bearbeiten und „AppStart starten“ dazuziehen. "
+                + "Das Symbol startet die angezeigte Routine.");
 
         tile(page, "Starten", 0xFFD47E30, 0xFFFFB27A, DARK);
         active = toggle("Routine aktiv (alle automatischen Auslöser)", "active");
@@ -287,7 +291,10 @@ public class MainActivity extends Activity {
         b.setMinWidth(0);
         b.setMinimumWidth(0);
         b.setBackground(orange());
-        b.setOnClickListener(v -> action.run());
+        b.setOnClickListener(v -> {
+            buzz(v);
+            action.run();
+        });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
         lp.setMargins(dp(4), dp(4), dp(4), 0);
         row.addView(b, lp);
@@ -323,6 +330,25 @@ public class MainActivity extends Activity {
     private boolean needsExact() {
         return android.os.Build.VERSION.SDK_INT >= 31
                 && !getSystemService(AlarmManager.class).canScheduleExactAlarms();
+    }
+
+    private void buzz(View v) {
+        v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+    }
+
+    private void showCrash() {
+        android.content.SharedPreferences p = getSharedPreferences("app", MODE_PRIVATE);
+        String crash = p.getString("crash", null);
+        if (crash == null) return;
+        p.edit().remove("crash").apply();
+        new AlertDialog.Builder(this)
+                .setTitle("AppStart ist zuletzt abgestürzt")
+                .setMessage("Magst du den Fehlerbericht teilen? Er enthält nur technische Angaben.")
+                .setNegativeButton("Verwerfen", null)
+                .setPositiveButton("Teilen", (d, w) -> startActivity(Intent.createChooser(
+                        new Intent(Intent.ACTION_SEND).setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT, crash), "Fehlerbericht teilen")))
+                .show();
     }
 
     /** Fragt die nötigen Berechtigungen nacheinander ab. */
@@ -384,6 +410,7 @@ public class MainActivity extends Activity {
         }
         Plan.schedule(this);
         refresh();
+        showCrash();
     }
 
     private void open(String action) {
@@ -412,6 +439,7 @@ public class MainActivity extends Activity {
                 .putString("from", f)
                 .putString("to", u)
                 .putBoolean("together", together.isChecked())
+                .putBoolean("needLocation", needLocation.isChecked())
                 .putInt("seconds", Math.max(5, number(seconds, 30)))
                 .putInt("gap", Math.max(1, number(gap, 5)))
                 .putInt("days", dayMask())
@@ -445,26 +473,49 @@ public class MainActivity extends Activity {
             readable(none, Color.WHITE);
             chosen.addView(none);
         }
+        StringBuilder all = new StringBuilder(Runner.state(this));
+        for (String name : Routines.names(this)) {
+            android.content.SharedPreferences p = Routines.prefs(this, Routines.id(this, name));
+            if (!p.getBoolean("active", false)) continue;
+            long at = Plan.next(p);
+            all.append("\n• ").append(name).append(at == 0 ? " (nur Auslöser)"
+                    : ": " + DateFormat.format("dd.MM. HH:mm", at));
+        }
+        overview.setText("Aktive Routinen:" + (all.toString().contains("•") ? "" : " keine") + all);
         long next = Plan.next(Plan.prefs(this));
         status.setText(next == 0 ? "Kein Lauf geplant"
                 : "Nächster Lauf: " + DateFormat.format("dd.MM. HH:mm", next));
     }
 
+    private boolean loadingApps;
+
     private void pickApps() {
+        if (loadingApps) return;
+        loadingApps = true;
+        toast("Apps werden geladen …");
         PackageManager pm = getPackageManager();
-        Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        List<ResolveInfo> found = pm.queryIntentActivities(launcher, 0);
-        found.sort((a, b) -> a.loadLabel(pm).toString().compareToIgnoreCase(b.loadLabel(pm).toString()));
-        List<String> packages = new ArrayList<>();
-        List<CharSequence> labels = new ArrayList<>();
-        List<Drawable> icons = new ArrayList<>();
-        for (ResolveInfo r : found) {
-            String pkg = r.activityInfo.packageName;
-            if (pkg.equals(getPackageName()) || packages.contains(pkg)) continue;
-            packages.add(pkg);
-            labels.add(r.loadLabel(pm));
-            icons.add(r.loadIcon(pm));
-        }
+        new Thread(() -> {
+            Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> found = pm.queryIntentActivities(launcher, 0);
+            found.sort((a, b) -> a.loadLabel(pm).toString().compareToIgnoreCase(b.loadLabel(pm).toString()));
+            List<String> packages = new ArrayList<>();
+            List<CharSequence> labels = new ArrayList<>();
+            List<Drawable> icons = new ArrayList<>();
+            for (ResolveInfo r : found) {
+                String pkg = r.activityInfo.packageName;
+                if (pkg.equals(getPackageName()) || packages.contains(pkg)) continue;
+                packages.add(pkg);
+                labels.add(r.loadLabel(pm));
+                icons.add(r.loadIcon(pm));
+            }
+            runOnUiThread(() -> {
+                loadingApps = false;
+                if (!isFinishing() && !isDestroyed()) showApps(packages, labels, icons);
+            });
+        }).start();
+    }
+
+    private void showApps(List<String> packages, List<CharSequence> labels, List<Drawable> icons) {
         ListView list = new ListView(this);
         list.setAdapter(new BaseAdapter() {
             @Override public int getCount() { return packages.size(); }
@@ -731,7 +782,10 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(8);
         b.setLayoutParams(lp);
-        b.setOnClickListener(v -> action.run());
+        b.setOnClickListener(v -> {
+            buzz(v);
+            action.run();
+        });
         box.addView(b);
         return b;
     }

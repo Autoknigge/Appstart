@@ -13,7 +13,7 @@ import org.json.JSONObject;
 final class Routines {
     private static final String[] TEXT = {"apps", "times", "from", "to", "date"};
     private static final String[] NUMBER = {"minutes", "gap", "seconds", "days", "repeat", "monthDay"};
-    private static final String[] FLAG = {"together", "onBoot", "btOn", "btOff", "active"};
+    private static final String[] FLAG = {"together", "onBoot", "btOn", "btOff", "active", "needLocation"};
 
     /** Verzeichnis: Name -> ID. Jede Routine hat eine eigene Einstellungsdatei. */
     private static SharedPreferences store(Context c) {

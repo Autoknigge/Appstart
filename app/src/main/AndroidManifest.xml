@@ -14,10 +14,11 @@
         </intent>
     </queries>
     <application
+        android:name=".App"
         android:label="AppStart"
         android:icon="@mipmap/icon"
         android:allowBackup="false"
-        android:theme="@android:style/Theme.DeviceDefault">
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
