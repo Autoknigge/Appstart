@@ -43,6 +43,7 @@ import android.text.format.DateFormat;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -101,7 +102,23 @@ public class MainActivity extends Activity {
         header.setClipToOutline(true);
         LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(-1, -2);
         headerParams.bottomMargin = dp(12);
-        page.addView(header, headerParams);
+        FrameLayout banner = new FrameLayout(this);
+        banner.addView(header, new FrameLayout.LayoutParams(-1, -2));
+        TextView version = new TextView(this);
+        version.setTextColor(GOLD);
+        version.setTextSize(10);
+        version.setTypeface(Typeface.DEFAULT_BOLD);
+        try {
+            version.setText(String.valueOf(getPackageManager()
+                    .getPackageInfo(getPackageName(), 0).getLongVersionCode()));
+        } catch (PackageManager.NameNotFoundException ignored) { }
+        banner.addView(version, new FrameLayout.LayoutParams(-2, -2));
+        // Lage relativ zum Logo (1234 x 352)
+        banner.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            version.setTranslationX((r - l) * 0.068f);
+            version.setTranslationY((b - t) * 0.40f);
+        });
+        page.addView(banner, headerParams);
         selected.addAll(Plan.apps(Plan.prefs(this)));
         devices.addAll(Plan.prefs(this).getStringSet("btDevices", Collections.emptySet()));
 
@@ -215,7 +232,14 @@ public class MainActivity extends Activity {
 
         tile(page, "Starten", 0xFFD47E30, 0xFFFFB27A, DARK);
         active = toggle("Routine aktiv (alle automatischen Auslöser)", "active");
-        button("Speichern", () -> save());
+        Button saveButton = button("Speichern", () -> { });
+        saveButton.setOnClickListener(v -> {
+            buzz(v);
+            if (!save()) return; // Fehler wird als Hinweis angezeigt
+            saveButton.setText("✓ Gespeichert");
+            toast("Gespeichert");
+            saveButton.postDelayed(() -> saveButton.setText("Speichern"), 2500);
+        });
         button("Jetzt testen", () -> { if (save()) Runner.run(this, Routines.currentId(this)); });
         status = text("");
         text("Mehrere aktive Routinen laufen parallel; treffen sie zusammen, nacheinander.");
@@ -355,6 +379,15 @@ public class MainActivity extends Activity {
 
     private void buzz(View v) {
         v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+    }
+
+    private boolean hasTrigger(android.content.SharedPreferences p) {
+        boolean bluetooth = (p.getBoolean("btOn", false) || p.getBoolean("btOff", false))
+                && !p.getStringSet("btDevices", Collections.emptySet()).isEmpty();
+        return p.getBoolean("onBoot", false) || bluetooth
+                || !p.getStringSet("tags", Collections.emptySet()).isEmpty()
+                || !getSharedPreferences("app", MODE_PRIVATE)
+                        .getStringSet("tags", Collections.emptySet()).isEmpty();
     }
 
     private void showCrash() {
@@ -537,8 +570,10 @@ public class MainActivity extends Activity {
             android.content.SharedPreferences p = Routines.prefs(this, Routines.id(this, name));
             if (!p.getBoolean("active", false)) continue;
             long at = Plan.next(p);
-            all.append("\n• ").append(name).append(at == 0 ? " (nur Auslöser)"
-                    : ": " + DateFormat.format("dd.MM. HH:mm", at));
+            all.append("\n• ").append(name).append(": ").append(at != 0
+                    ? DateFormat.format("dd.MM. HH:mm", at).toString()
+                    : hasTrigger(p) ? "kein Termin, startet per Auslöser"
+                    : "kein Zeitplan und kein Auslöser eingestellt");
         }
         overview.setText("Aktive Routinen:" + (all.toString().contains("•") ? "" : " keine") + all);
         long next = Plan.next(Plan.prefs(this));
