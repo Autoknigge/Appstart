@@ -1,6 +1,9 @@
 package de.autoknigge.appstart;
 
 import android.app.Activity;
+import android.widget.ToggleButton;
+import android.graphics.Color;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.nfc.NfcAdapter;
@@ -39,6 +42,7 @@ import android.text.format.DateFormat;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -51,15 +55,26 @@ import java.util.List;
 import java.util.Set;
 
 public class MainActivity extends Activity {
+    // Markenfarben der autoknigge-Apps (wie Solarprognose)
+    private static final int FOREST = 0xFF0B2A21;
+    private static final int GOLD = 0xFFE3B341;
+    private static final int LIGHT = 0xFFEAF2EE;
+    private static final int DARK = 0xFF14231B;
     private LinearLayout box;
     private EditText times, minutes, from, to, seconds, gap;
     private Switch active, together, onBoot, btOn, btOff;
-    private final CheckBox[] days = new CheckBox[7];
+    private final ToggleButton[] days = new ToggleButton[7];
+    private LinearLayout week, monthBox, yearBox;
+    private EditText monthDay, date;
+    private Button repeatButton, setup;
+    private int repeat;
+    private int ink = LIGHT;
+    private boolean setupOpened;
+    private static boolean setupShown;
     private final Set<String> devices = new HashSet<>();
     private TextView status;
     private LinearLayout chosen;
     private String pendingExport;
-    private Button overlay, exact;
     private final List<String> selected = new ArrayList<>();
 
     @Override
@@ -70,22 +85,33 @@ public class MainActivity extends Activity {
         page.setPadding(dp(12), dp(12), dp(12), dp(12));
         ScrollView scroll = new ScrollView(this);
         scroll.setFitsSystemWindows(true);
+        scroll.setBackgroundColor(FOREST);
         scroll.addView(page);
         setContentView(scroll);
+        ImageView header = new ImageView(this);
+        header.setImageResource(R.drawable.header);
+        header.setAdjustViewBounds(true);
+        header.setContentDescription("AppStart");
+        header.setBackground(round(FOREST, 0xFF2B5848, 18));
+        header.setClipToOutline(true);
+        LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(-1, -2);
+        headerParams.bottomMargin = dp(12);
+        page.addView(header, headerParams);
         selected.addAll(Plan.apps(Plan.prefs(this)));
         devices.addAll(Plan.prefs(this).getStringSet("btDevices", Collections.emptySet()));
 
-        tile(page, "Routine: " + Routines.currentName(this), 0xFFD6E4FF);
+        tile(page, "Routine: " + Routines.currentName(this), 0xFF123A2E, 0xFF2B5848, LIGHT);
         button("Routine wechseln", this::switchRoutine);
         button("Neue Routine", this::newRoutine);
+        button("Diese Routine löschen", this::deleteRoutine);
 
-        tile(page, "Apps", 0xFFD9F2D9);
+        tile(page, "Apps", 0xFF84B067, 0xFFA6C98B, DARK);
         button("Apps auswählen", this::pickApps);
         chosen = new LinearLayout(this);
         chosen.setOrientation(LinearLayout.VERTICAL);
         box.addView(chosen);
 
-        tile(page, "Zeitplan", 0xFFFFE5C2);
+        tile(page, "Zeitplan", 0xFFFFBF00, 0xFFFFD866, DARK);
         text("Uhrzeiten täglich (z. B. 7:00, 18:30)");
         times = field(Plan.prefs(this).getString("times", ""), InputType.TYPE_CLASS_TEXT);
         text("Alle … Minuten (0 = aus)");
@@ -94,26 +120,55 @@ public class MainActivity extends Activity {
         from = field(Plan.prefs(this).getString("from", ""), InputType.TYPE_CLASS_TEXT);
         text("Zeitfenster bis (z. B. 20:00)");
         to = field(Plan.prefs(this).getString("to", ""), InputType.TYPE_CLASS_TEXT);
-        text("Wochentage");
-        LinearLayout week = new LinearLayout(this);
+        text("Wiederholung (gilt für alle Auslöser)");
+        repeat = Plan.prefs(this).getInt("repeat", 0);
+        repeatButton = button("", this::pickRepeat);
+        week = new LinearLayout(this);
         String[] names = {"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"};
         for (int i = 0; i < 7; i++) {
-            days[i] = new CheckBox(this);
-            days[i].setText(names[i]);
-            days[i].setTextSize(12);
-            days[i].setChecked((Plan.prefs(this).getInt("days", 127) & (1 << i)) != 0);
-            week.addView(days[i], new LinearLayout.LayoutParams(0, -2, 1));
+            ToggleButton b = new ToggleButton(this);
+            b.setText(names[i]);
+            b.setTextOn(names[i]);
+            b.setTextOff(names[i]);
+            b.setAllCaps(false);
+            b.setPadding(0, 0, 0, 0);
+            b.setMinWidth(0);
+            b.setMinimumWidth(0);
+            b.setOnCheckedChangeListener((v, on) -> {
+                v.setBackground(round(on ? FOREST : 0x33FFFFFF, FOREST, 10));
+                v.setTextColor(on ? GOLD : DARK);
+            });
+            b.setBackground(round(0x33FFFFFF, FOREST, 10));
+            b.setTextColor(DARK);
+            b.setChecked((Plan.prefs(this).getInt("days", 127) & (1 << i)) != 0);
+            days[i] = b;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1);
+            lp.setMargins(dp(2), 0, dp(2), 0);
+            week.addView(b, lp);
         }
         box.addView(week);
+        LinearLayout tile = box;
+        monthBox = box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        text("Tag im Monat (1 bis 31; in kurzen Monaten der letzte Tag)");
+        monthDay = field("" + Plan.prefs(this).getInt("monthDay", 1), InputType.TYPE_CLASS_NUMBER);
+        tile.addView(monthBox);
+        yearBox = box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        text("Datum im Jahr (z. B. 24.12.)");
+        date = field(Plan.prefs(this).getString("date", ""), InputType.TYPE_CLASS_TEXT);
+        tile.addView(yearBox);
+        box = tile;
+        showRepeat();
 
-        tile(page, "Ablauf", 0xFFFFF3B8);
+        tile(page, "Ablauf", 0xFFE0CD95, 0xFFF0E3B8, DARK);
         together = toggle("Alle Apps direkt nacheinander öffnen", "together");
         text("Abstand beim direkten Öffnen in Sekunden (z. B. 5 bis 10)");
         gap = field("" + Plan.prefs(this).getInt("gap", 5), InputType.TYPE_CLASS_NUMBER);
         text("Wartezeit in Sekunden (je App bzw. nach dem gemeinsamen Öffnen, mindestens 5)");
         seconds = field("" + Plan.prefs(this).getInt("seconds", 30), InputType.TYPE_CLASS_NUMBER);
 
-        tile(page, "Auslöser", 0xFFEADBFF);
+        tile(page, "Auslöser", 0xFF00674F, 0xFF2FA283, LIGHT);
         onBoot = toggle("Nach Handy-Neustart starten", "onBoot");
         btOn = toggle("Bei Bluetooth-Verbindung starten", "btOn");
         btOff = toggle("Bei Bluetooth-Trennung starten", "btOff");
@@ -123,29 +178,23 @@ public class MainActivity extends Activity {
             Plan.prefs(this).edit().remove("tags").apply();
             toast("Tags dieser Routine entfernt");
         });
-        text("Schnellkachel: Schnelleinstellungen bearbeiten und „Appstart starten“ hineinziehen. "
+        text("Schnellkachel: Schnelleinstellungen bearbeiten und „AppStart starten“ hineinziehen. "
                 + "Sie startet die angezeigte Routine.");
 
-        tile(page, "Starten", 0xFFC8F0EC);
+        tile(page, "Starten", 0xFFD47E30, 0xFFFFB27A, DARK);
         active = toggle("Routine aktiv (alle automatischen Auslöser)", "active");
         button("Speichern", () -> save());
         button("Jetzt testen", () -> { if (save()) Runner.run(this, Routines.currentId(this)); });
         status = text("");
         text("Mehrere aktive Routinen laufen parallel; treffen sie zusammen, nacheinander.");
 
-        tile(page, "Verwalten", 0xFFFFD9E3);
+        tile(page, "Verwalten", 0xFF123A2E, 0xFF2B5848, LIGHT);
         button("Diese Routine teilen", () -> { if (save()) share(Routines.currentName(this)); });
-        button("Diese Routine löschen", this::deleteRoutine);
         button("Alle Routinen exportieren", () -> { if (save()) exportRoutines(Routines.names(this)); });
         button("Routinen importieren", this::importRoutines);
 
-        tile(page, "Hinweise und Rechtliches", 0xFFE6E8EC);
-        overlay = button("Erlauben: Über anderen Apps anzeigen",
-                () -> open(Settings.ACTION_MANAGE_OVERLAY_PERMISSION));
-        exact = button("Erlauben: Wecker und Erinnerungen",
-                () -> open(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM));
-        text("Xiaomi/HyperOS: zusätzlich Autostart, „Pop-ups im Hintergrund“ und Akku „Keine Beschränkungen“ erlauben. "
-                + "Bei gesperrtem Display (PIN) erscheinen die Apps nicht.");
+        tile(page, "Hinweise und Rechtliches", 0xFF123A2E, 0xFF2B5848, LIGHT);
+        setup = button("Einrichtung prüfen", this::showSetup);
         button("Datenschutz", () -> web("https://autoknigge.de/appstart/datenschutz.html"));
         button("Impressum", () -> web("https://autoknigge.de/impressum"));
         button("Eine Idee von autoknigge.de", () -> web("https://autoknigge.de"));
@@ -155,14 +204,19 @@ public class MainActivity extends Activity {
         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
     }
 
-    /** Neue farbige Kachel; folgende Elemente landen darin. */
-    private void tile(LinearLayout page, String title, int color) {
+    /** Neue Kachel mit Verlauf wie in den anderen autoknigge-Apps. */
+    private void tile(LinearLayout page, String title, int color, int line, int textColor) {
+        ink = textColor;
         box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(8), dp(16), dp(16));
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(color);
+        float darken = textColor == DARK ? 0.8f : 0.6f;
+        int end = Color.rgb((int) (Color.red(color) * darken), (int) (Color.green(color) * darken),
+                (int) (Color.blue(color) * darken));
+        GradientDrawable background = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{color, end});
         background.setCornerRadius(dp(18));
+        background.setStroke(dp(1), line);
         box.setBackground(background);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(12);
@@ -172,6 +226,79 @@ public class MainActivity extends Activity {
         head.setTypeface(Typeface.DEFAULT_BOLD);
     }
 
+    private GradientDrawable round(int fill, int line, int radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(fill);
+        d.setStroke(dp(1), line);
+        d.setCornerRadius(dp(radius));
+        return d;
+    }
+
+    private void showRepeat() {
+        repeatButton.setText(new String[]{"Wöchentlich (Wochentage)", "Monatlich", "Jährlich"}[repeat]);
+        week.setVisibility(repeat == 0 ? View.VISIBLE : View.GONE);
+        monthBox.setVisibility(repeat == 1 ? View.VISIBLE : View.GONE);
+        yearBox.setVisibility(repeat == 2 ? View.VISIBLE : View.GONE);
+    }
+
+    private void pickRepeat() {
+        new AlertDialog.Builder(this)
+                .setTitle("Wiederholung")
+                .setSingleChoiceItems(new String[]{"Wöchentlich (alle Tage = täglich)", "Monatlich", "Jährlich"},
+                        repeat, (d, i) -> {
+                            repeat = i;
+                            showRepeat();
+                            d.dismiss();
+                        })
+                .show();
+    }
+
+    private boolean needsExact() {
+        return android.os.Build.VERSION.SDK_INT >= 31
+                && !getSystemService(AlarmManager.class).canScheduleExactAlarms();
+    }
+
+    /** Fragt die nötigen Berechtigungen nacheinander ab. */
+    private void showSetup() {
+        List<String> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        labels.add((Settings.canDrawOverlays(this) ? "✓ " : "○ ") + "Über anderen Apps anzeigen");
+        actions.add(() -> open(Settings.ACTION_MANAGE_OVERLAY_PERMISSION));
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            labels.add((needsExact() ? "○ " : "✓ ") + "Wecker und Erinnerungen");
+            actions.add(() -> open(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM));
+        }
+        if ("Xiaomi".equalsIgnoreCase(android.os.Build.MANUFACTURER)) {
+            // Diese Schalter kann eine App nicht auslesen
+            labels.add("Autostart erlauben (bitte selbst prüfen)");
+            actions.add(() -> openXiaomi(new Intent().setClassName("com.miui.securitycenter",
+                    "com.miui.permcenter.autostart.AutoStartManagementActivity")));
+            labels.add("Pop-ups im Hintergrund (bitte selbst prüfen)");
+            actions.add(() -> openXiaomi(new Intent("miui.intent.action.APP_PERM_EDITOR")
+                    .putExtra("extra_pkgname", getPackageName())));
+            labels.add("Akku: Keine Beschränkungen (bitte selbst prüfen)");
+            actions.add(() -> open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS));
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Einrichtung: Was möchtest du erlauben?")
+                .setItems(labels.toArray(new String[0]), (d, i) -> {
+                    setupOpened = true;
+                    actions.get(i).run();
+                })
+                .setPositiveButton("Schließen", null)
+                .setNegativeButton("Nicht mehr automatisch fragen", (d, w) ->
+                        getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("setupDone", true).apply())
+                .show();
+    }
+
+    private void openXiaomi(Intent intent) {
+        try {
+            startActivity(intent);
+        } catch (RuntimeException e) {
+            open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+        }
+    }
+
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
@@ -179,10 +306,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        boolean needExact = android.os.Build.VERSION.SDK_INT >= 31
-                && !getSystemService(AlarmManager.class).canScheduleExactAlarms();
-        overlay.setVisibility(Settings.canDrawOverlays(this) ? Button.GONE : Button.VISIBLE);
-        exact.setVisibility(needExact ? Button.VISIBLE : Button.GONE);
+        setup.setText(Settings.canDrawOverlays(this) && !needsExact()
+                ? "Einrichtung prüfen" : "Einrichtung: Berechtigung fehlt");
+        // nach der Rückkehr aus den Einstellungen weiterfragen
+        if (setupOpened || (!setupShown
+                && !getSharedPreferences("app", MODE_PRIVATE).getBoolean("setupDone", false))) {
+            setupOpened = false;
+            setupShown = true;
+            showSetup();
+        }
         Plan.schedule(this);
         refresh();
     }
@@ -199,7 +331,14 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Uhrzeit bitte als 7:00, 18:30", Toast.LENGTH_LONG).show();
             return false;
         }
+        if (repeat == 2 && Plan.parseDate(date.getText().toString()) == null) {
+            toast("Datum bitte als 24.12.");
+            return false;
+        }
         Plan.prefs(this).edit()
+                .putInt("repeat", repeat)
+                .putInt("monthDay", Math.max(1, Math.min(31, number(monthDay, 1))))
+                .putString("date", date.getText().toString().trim())
                 .putString("apps", String.join(",", selected))
                 .putString("times", t)
                 .putInt("minutes", number(minutes, 0))
@@ -226,12 +365,15 @@ public class MainActivity extends Activity {
         for (String pkg : selected) {
             try {
                 ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
-                chosen.addView(appRow(new TextView(this), pm.getApplicationLabel(info), pm.getApplicationIcon(info)));
+                TextView row = appRow(new TextView(this), pm.getApplicationLabel(info), pm.getApplicationIcon(info));
+                row.setTextColor(DARK);
+                chosen.addView(row);
             } catch (PackageManager.NameNotFoundException ignored) { }
         }
         if (chosen.getChildCount() == 0) {
             TextView none = new TextView(this);
             none.setText("Keine App ausgewählt");
+            none.setTextColor(DARK);
             chosen.addView(none);
         }
         long next = Plan.next(Plan.prefs(this));
@@ -359,6 +501,7 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Abbrechen", null)
                 .setPositiveButton("Löschen", (d, w) -> {
                     Routines.delete(this, name);
+                    toast("Gelöscht: " + name);
                     recreate();
                 })
                 .show();
@@ -436,6 +579,8 @@ public class MainActivity extends Activity {
     private Switch toggle(String label, String key) {
         Switch s = new Switch(this);
         s.setText(label);
+        s.setTextColor(ink);
+        s.setPadding(0, dp(8), 0, dp(8));
         s.setChecked(Plan.prefs(this).getBoolean(key, false));
         box.addView(s);
         return s;
@@ -489,6 +634,7 @@ public class MainActivity extends Activity {
     private TextView text(String s) {
         TextView v = new TextView(this);
         v.setText(s);
+        v.setTextColor(ink);
         v.setPadding(0, 24, 0, 8);
         box.addView(v);
         return v;
@@ -498,6 +644,8 @@ public class MainActivity extends Activity {
         EditText e = new EditText(this);
         e.setInputType(type);
         e.setText(value);
+        e.setTextColor(ink);
+        e.setBackgroundTintList(ColorStateList.valueOf(ink));
         box.addView(e);
         return e;
     }
@@ -505,6 +653,13 @@ public class MainActivity extends Activity {
     private Button button(String label, Runnable action) {
         Button b = new Button(this);
         b.setText(label);
+        b.setAllCaps(false);
+        b.setTextColor(FOREST);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setBackground(round(GOLD, 0xFFF3D27A, 14));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(8);
+        b.setLayoutParams(lp);
         b.setOnClickListener(v -> action.run());
         box.addView(b);
         return b;

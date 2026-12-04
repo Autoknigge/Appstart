@@ -36,7 +36,7 @@ final class Runner {
         if (apps.isEmpty()) return;
         running = id;
         if (!Settings.canDrawOverlays(c)) {
-            Toast.makeText(c, "Appstart: Berechtigung „Über anderen Apps anzeigen“ fehlt", Toast.LENGTH_LONG).show();
+            Toast.makeText(c, "AppStart: Berechtigung „Über anderen Apps anzeigen“ fehlt", Toast.LENGTH_LONG).show();
             return;
         }
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
@@ -49,7 +49,7 @@ final class Runner {
         lp.gravity = Gravity.TOP | Gravity.END;
         lp.y = 120;
         stop = new Button(c);
-        stop.setText("Appstart stoppen");
+        stop.setText("AppStart stoppen");
         stop.setOnClickListener(v -> {
             queue.clear();
             finish(c);

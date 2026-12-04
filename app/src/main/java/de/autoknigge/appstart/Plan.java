@@ -55,25 +55,53 @@ final class Plan {
             for (int offset = 0; offset <= length; offset += step) offsets.add(begin + offset);
         }
         long best = Long.MAX_VALUE;
-        for (int day = -1; day <= 8; day++) {
+        int bestDay = Integer.MAX_VALUE;
+        // bis zu gut vier Jahre voraus (29. Februar)
+        for (int day = -1; day <= 1470 && !offsets.isEmpty() && day <= bestDay; day++) {
+            Calendar base = Calendar.getInstance();
+            base.setTimeInMillis(now);
+            base.set(Calendar.HOUR_OF_DAY, 12);
+            base.add(Calendar.DAY_OF_MONTH, day);
+            Calendar following = (Calendar) base.clone();
+            following.add(Calendar.DAY_OF_MONTH, 1);
+            if (!dayAllowed(p, base) && !dayAllowed(p, following)) continue;
             for (int offset : offsets) {
-                Calendar cal = Calendar.getInstance();
-                cal.setTimeInMillis(now);
-                cal.add(Calendar.DAY_OF_MONTH, day);
+                Calendar cal = (Calendar) base.clone();
                 cal.set(Calendar.HOUR_OF_DAY, offset / 60 % 24);
                 cal.set(Calendar.MINUTE, offset % 60);
                 cal.set(Calendar.SECOND, 0);
                 cal.set(Calendar.MILLISECOND, 0);
                 if (offset >= 24 * 60) cal.add(Calendar.DAY_OF_MONTH, 1);
                 long at = cal.getTimeInMillis();
-                if (at > now && at < best && dayAllowed(p, cal)) best = at;
+                if (at > now && at < best && dayAllowed(p, cal)) {
+                    best = at;
+                    bestDay = Math.min(bestDay, day + 1); // einen Tag weiter prüfen (Mitternacht)
+                }
             }
         }
         return best == Long.MAX_VALUE ? 0 : best;
     }
 
-    /** Bit 0 = Montag ... Bit 6 = Sonntag. */
+    /** "24.12." -> {24, 12}; null bei Fehler. */
+    static int[] parseDate(String text) {
+        Matcher m = Pattern.compile("(\\d{1,2})\\.(\\d{1,2})\\.?").matcher(text.trim());
+        if (!m.matches()) return null;
+        int d = Integer.parseInt(m.group(1));
+        int mon = Integer.parseInt(m.group(2));
+        int[] max = {31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+        return mon >= 1 && mon <= 12 && d >= 1 && d <= max[mon - 1] ? new int[]{d, mon} : null;
+    }
+
+    /** repeat: 0 = Wochentage (Bit 0 = Montag), 1 = monatlich, 2 = jährlich. */
     static boolean dayAllowed(SharedPreferences p, Calendar cal) {
+        int repeat = p.getInt("repeat", 0);
+        int day = cal.get(Calendar.DAY_OF_MONTH);
+        if (repeat == 1) // 31 bedeutet in kurzen Monaten: letzter Tag
+            return day == Math.min(p.getInt("monthDay", 1), cal.getActualMaximum(Calendar.DAY_OF_MONTH));
+        if (repeat == 2) {
+            int[] date = parseDate(p.getString("date", ""));
+            return date != null && day == date[0] && cal.get(Calendar.MONTH) + 1 == date[1];
+        }
         int bit = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7;
         return (p.getInt("days", 127) & (1 << bit)) != 0;
     }

@@ -33,7 +33,7 @@ public class NfcActivity extends Activity {
                 if (p.getBoolean("active", false) && Plan.dayAllowed(p, Calendar.getInstance()))
                     Runner.run(this, id);
             }
-            if (!known) Toast.makeText(this, "Appstart: Tag nicht angelernt", Toast.LENGTH_SHORT).show();
+            if (!known) Toast.makeText(this, "AppStart: Tag nicht angelernt", Toast.LENGTH_SHORT).show();
         }
         finish();
     }

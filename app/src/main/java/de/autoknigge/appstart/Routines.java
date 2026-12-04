@@ -11,8 +11,8 @@ import org.json.JSONObject;
 
 /** Gespeicherte Routinen: Name -> Einstellungen als JSON. */
 final class Routines {
-    private static final String[] TEXT = {"apps", "times", "from", "to"};
-    private static final String[] NUMBER = {"minutes", "gap", "seconds", "days"};
+    private static final String[] TEXT = {"apps", "times", "from", "to", "date"};
+    private static final String[] NUMBER = {"minutes", "gap", "seconds", "days", "repeat", "monthDay"};
     private static final String[] FLAG = {"together", "onBoot", "btOn", "btOff", "active"};
 
     /** Verzeichnis: Name -> ID. Jede Routine hat eine eigene Einstellungsdatei. */
