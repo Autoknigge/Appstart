@@ -5,6 +5,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
@@ -13,13 +14,14 @@ import java.util.regex.Pattern;
 
 /** Einstellungen und Wecker. */
 final class Plan {
+    /** Einstellungen der gerade bearbeiteten Routine. */
     static SharedPreferences prefs(Context c) {
-        return c.getSharedPreferences("plan", Context.MODE_PRIVATE);
+        return Routines.prefs(c, Routines.currentId(c));
     }
 
-    static List<String> apps(Context c) {
+    static List<String> apps(SharedPreferences p) {
         List<String> list = new ArrayList<>();
-        for (String s : prefs(c).getString("apps", "").split(",")) if (!s.isEmpty()) list.add(s);
+        for (String s : p.getString("apps", "").split(",")) if (!s.isEmpty()) list.add(s);
         return list;
     }
 
@@ -37,8 +39,7 @@ final class Plan {
     }
 
     /** Nächster Lauf in Millisekunden, 0 = keiner. */
-    static long next(Context c) {
-        SharedPreferences p = prefs(c);
+    static long next(SharedPreferences p) {
         if (!p.getBoolean("active", false)) return 0;
         long now = System.currentTimeMillis();
         List<Integer> times = parseTimes(p.getString("times", ""));
@@ -65,28 +66,42 @@ final class Plan {
                 cal.set(Calendar.MILLISECOND, 0);
                 if (offset >= 24 * 60) cal.add(Calendar.DAY_OF_MONTH, 1);
                 long at = cal.getTimeInMillis();
-                if (at > now && at < best && dayAllowed(c, cal)) best = at;
+                if (at > now && at < best && dayAllowed(p, cal)) best = at;
             }
         }
         return best == Long.MAX_VALUE ? 0 : best;
     }
 
     /** Bit 0 = Montag ... Bit 6 = Sonntag. */
-    static boolean dayAllowed(Context c, Calendar cal) {
+    static boolean dayAllowed(SharedPreferences p, Calendar cal) {
         int bit = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7;
-        return (prefs(c).getInt("days", 127) & (1 << bit)) != 0;
+        return (p.getInt("days", 127) & (1 << bit)) != 0;
     }
 
+    /** Jede Routine hat ihren eigenen Wecker. */
     static void schedule(Context c) {
+        for (String name : Routines.names(c)) schedule(c, Routines.id(c, name));
+    }
+
+    static void schedule(Context c, String id) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
-        PendingIntent pi = PendingIntent.getBroadcast(c, 0, new Intent(c, AlarmReceiver.class),
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent pi = alarm(c, id);
         am.cancel(pi);
-        long at = next(c);
+        long at = next(Routines.prefs(c, id));
         if (at == 0) return;
         if (android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms())
             am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
         else
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+    }
+
+    static void cancel(Context c, String id) {
+        c.getSystemService(AlarmManager.class).cancel(alarm(c, id));
+    }
+
+    private static PendingIntent alarm(Context c, String id) {
+        Intent i = new Intent(c, AlarmReceiver.class).setData(Uri.parse("appstart://routine/" + id));
+        return PendingIntent.getBroadcast(c, 0, i,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 }

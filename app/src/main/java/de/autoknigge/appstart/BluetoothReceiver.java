@@ -16,15 +16,19 @@ public class BluetoothReceiver extends BroadcastReceiver {
         if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(intent.getAction())) key = "btOn";
         else if (BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(intent.getAction())) key = "btOff";
         else return;
-        SharedPreferences p = Plan.prefs(c);
         BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
-        if (device == null || !p.getBoolean(key, false)
-                || !p.getStringSet("btDevices", Collections.emptySet()).contains(device.getAddress())
-                || !Plan.dayAllowed(c, Calendar.getInstance())) return;
-        // kurze Funkabbrüche nicht doppelt auslösen
+        if (device == null) return;
         long now = System.currentTimeMillis();
-        if (now - p.getLong(key + "Last", 0) < 60000) return;
-        p.edit().putLong(key + "Last", now).apply();
-        Runner.run(c);
+        for (String name : Routines.names(c)) {
+            String id = Routines.id(c, name);
+            SharedPreferences p = Routines.prefs(c, id);
+            if (!p.getBoolean("active", false) || !p.getBoolean(key, false)
+                    || !p.getStringSet("btDevices", Collections.emptySet()).contains(device.getAddress())
+                    || !Plan.dayAllowed(p, Calendar.getInstance())) continue;
+            // kurze Funkabbrüche nicht doppelt auslösen
+            if (now - p.getLong(key + "Last", 0) < 60000) continue;
+            p.edit().putLong(key + "Last", now).apply();
+            Runner.run(c, id);
+        }
     }
 }

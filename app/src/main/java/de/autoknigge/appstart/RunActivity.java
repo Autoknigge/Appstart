@@ -8,7 +8,7 @@ public class RunActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        Runner.run(this);
+        Runner.run(this, Routines.currentId(this));
         finish();
     }
 }

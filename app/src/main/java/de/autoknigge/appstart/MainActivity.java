@@ -1,6 +1,26 @@
 package de.autoknigge.appstart;
 
 import android.app.Activity;
+import android.nfc.NfcAdapter;
+import android.os.Handler;
+import android.os.Looper;
+import org.json.JSONException;
+import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
+import java.io.OutputStream;
+import java.io.InputStream;
+import java.io.IOException;
+import java.io.File;
+import java.io.ByteArrayOutputStream;
+import androidx.core.content.FileProvider;
+import android.widget.ListView;
+import android.widget.BaseAdapter;
+import android.view.ViewGroup;
+import android.view.View;
+import android.view.Gravity;
+import android.graphics.drawable.Drawable;
+import android.content.pm.ApplicationInfo;
+import android.content.ClipData;
 import android.app.AlarmManager;
 import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
@@ -34,7 +54,9 @@ public class MainActivity extends Activity {
     private Switch active, together, onBoot, btOn, btOff;
     private final CheckBox[] days = new CheckBox[7];
     private final Set<String> devices = new HashSet<>();
-    private TextView chosen, status;
+    private TextView status;
+    private LinearLayout chosen;
+    private String pendingExport;
     private Button overlay, exact;
     private final List<String> selected = new ArrayList<>();
 
@@ -49,9 +71,15 @@ public class MainActivity extends Activity {
         scroll.addView(box);
         setContentView(scroll);
 
-        selected.addAll(Plan.apps(this));
+        selected.addAll(Plan.apps(Plan.prefs(this)));
+        TextView title = text("Routine: " + Routines.currentName(this));
+        title.setTextSize(20);
+        button("Routine wechseln", this::switchRoutine);
+        button("Neue Routine", this::newRoutine);
         button("Apps auswählen", this::pickApps);
-        chosen = text("");
+        chosen = new LinearLayout(this);
+        chosen.setOrientation(LinearLayout.VERTICAL);
+        box.addView(chosen);
         text("Uhrzeiten täglich (z. B. 7:00, 18:30)");
         times = field(Plan.prefs(this).getString("times", ""), InputType.TYPE_CLASS_TEXT);
         text("Alle … Minuten (0 = aus)");
@@ -69,10 +97,10 @@ public class MainActivity extends Activity {
         text("Wartezeit in Sekunden (je App bzw. nach dem gemeinsamen Öffnen, mindestens 5)");
         seconds = field("" + Plan.prefs(this).getInt("seconds", 30), InputType.TYPE_CLASS_NUMBER);
         active = new Switch(this);
-        active.setText("Zeitplan aktiv");
+        active.setText("Routine aktiv (alle automatischen Auslöser)");
         active.setChecked(Plan.prefs(this).getBoolean("active", false));
         box.addView(active);
-        text("Wochentage (gilt für alle automatischen Auslöser)");
+        text("Wochentage");
         LinearLayout week = new LinearLayout(this);
         String[] names = {"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"};
         for (int i = 0; i < 7; i++) {
@@ -87,9 +115,20 @@ public class MainActivity extends Activity {
         btOff = toggle("Bei Bluetooth-Trennung starten", "btOff");
         devices.addAll(Plan.prefs(this).getStringSet("btDevices", Collections.emptySet()));
         button("Bluetooth-Geräte auswählen", this::pickDevices);
+        button("NFC-/RFID-Tag anlernen", this::learnTag);
+        button("Angelernte Tags entfernen", () -> {
+            Plan.prefs(this).edit().remove("tags").apply();
+            toast("Tags dieser Routine entfernt");
+        });
         button("Speichern", () -> save());
+        text("Mehrere aktive Routinen laufen parallel; treffen sie zusammen, nacheinander. "
+                + "Schnellkachel startet die angezeigte Routine.");
+        button("Diese Routine teilen", () -> { if (save()) share(Routines.currentName(this)); });
+        button("Diese Routine löschen", this::deleteRoutine);
+        button("Alle Routinen exportieren", () -> { if (save()) exportRoutines(Routines.names(this)); });
+        button("Routinen importieren", this::importRoutines);
         text("Schnellkachel: Schnelleinstellungen bearbeiten und „Appstart starten“ hineinziehen.");
-        button("Jetzt testen", () -> { if (save()) Runner.run(this); });
+        button("Jetzt testen", () -> { if (save()) Runner.run(this, Routines.currentId(this)); });
         status = text("");
         overlay = button("Erlauben: Über anderen Apps anzeigen",
                 () -> open(Settings.ACTION_MANAGE_OVERLAY_PERMISSION));
@@ -147,14 +186,19 @@ public class MainActivity extends Activity {
 
     private void refresh() {
         PackageManager pm = getPackageManager();
-        StringBuilder names = new StringBuilder();
+        chosen.removeAllViews();
         for (String pkg : selected) {
             try {
-                names.append("• ").append(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0))).append('\n');
+                ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
+                chosen.addView(appRow(new TextView(this), pm.getApplicationLabel(info), pm.getApplicationIcon(info)));
             } catch (PackageManager.NameNotFoundException ignored) { }
         }
-        chosen.setText(names.length() == 0 ? "Keine App ausgewählt" : names.toString().trim());
-        long next = Plan.next(this);
+        if (chosen.getChildCount() == 0) {
+            TextView none = new TextView(this);
+            none.setText("Keine App ausgewählt");
+            chosen.addView(none);
+        }
+        long next = Plan.next(Plan.prefs(this));
         status.setText(next == 0 ? "Kein Lauf geplant"
                 : "Nächster Lauf: " + DateFormat.format("dd.MM. HH:mm", next));
     }
@@ -166,23 +210,191 @@ public class MainActivity extends Activity {
         found.sort((a, b) -> a.loadLabel(pm).toString().compareToIgnoreCase(b.loadLabel(pm).toString()));
         List<String> packages = new ArrayList<>();
         List<CharSequence> labels = new ArrayList<>();
+        List<Drawable> icons = new ArrayList<>();
         for (ResolveInfo r : found) {
             String pkg = r.activityInfo.packageName;
             if (pkg.equals(getPackageName()) || packages.contains(pkg)) continue;
             packages.add(pkg);
             labels.add(r.loadLabel(pm));
+            icons.add(r.loadIcon(pm));
         }
-        boolean[] checked = new boolean[packages.size()];
-        for (int i = 0; i < checked.length; i++) checked[i] = selected.contains(packages.get(i));
+        ListView list = new ListView(this);
+        list.setAdapter(new BaseAdapter() {
+            @Override public int getCount() { return packages.size(); }
+            @Override public Object getItem(int i) { return packages.get(i); }
+            @Override public long getItemId(int i) { return i; }
+            @Override public View getView(int i, View old, ViewGroup parent) {
+                CheckBox row = old != null ? (CheckBox) old : new CheckBox(MainActivity.this);
+                row.setOnCheckedChangeListener(null);
+                appRow(row, labels.get(i), icons.get(i));
+                row.setChecked(selected.contains(packages.get(i)));
+                row.setOnCheckedChangeListener((v, on) -> {
+                    if (!on) selected.remove(packages.get(i));
+                    else if (!selected.contains(packages.get(i))) selected.add(packages.get(i));
+                });
+                return row;
+            }
+        });
         new AlertDialog.Builder(this)
                 .setTitle("Apps auswählen")
-                .setMultiChoiceItems(labels.toArray(new CharSequence[0]), checked, (d, i, on) -> {
-                    if (on) selected.add(packages.get(i));
-                    else selected.remove(packages.get(i));
-                })
+                .setView(list)
                 .setPositiveButton("Fertig", null)
                 .setOnDismissListener(d -> save())
                 .show();
+    }
+
+    private TextView appRow(TextView row, CharSequence label, Drawable icon) {
+        int size = Math.round(36 * getResources().getDisplayMetrics().density);
+        icon.setBounds(0, 0, size, size);
+        row.setText(label);
+        row.setCompoundDrawablesRelative(icon, null, null, null);
+        row.setCompoundDrawablePadding(size / 3);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(row instanceof CheckBox ? size / 3 : 0, size / 6, size / 3, size / 6);
+        return row;
+    }
+
+    private void learnTag() {
+        NfcAdapter nfc = NfcAdapter.getDefaultAdapter(this);
+        if (nfc == null) { toast("Dieses Gerät hat kein NFC"); return; }
+        if (!nfc.isEnabled()) {
+            startActivity(new Intent(Settings.ACTION_NFC_SETTINGS));
+            return;
+        }
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setMessage("Tag jetzt an die Rückseite des Handys halten")
+                .setNegativeButton("Abbrechen", null)
+                .create();
+        dialog.setOnDismissListener(d -> nfc.disableReaderMode(this));
+        dialog.show();
+        nfc.enableReaderMode(this, tag -> runOnUiThread(() -> {
+            if (!dialog.isShowing()) return;
+            Set<String> tags = new HashSet<>(Plan.prefs(this).getStringSet("tags", Collections.emptySet()));
+            tags.add(NfcActivity.uid(tag));
+            Plan.prefs(this).edit().putStringSet("tags", tags).apply();
+            toast("Tag angelernt. Routine muss aktiv sein.");
+            // erst Tag wegnehmen lassen, sonst löst er sofort aus
+            new Handler(Looper.getMainLooper()).postDelayed(dialog::dismiss, 2000);
+        }), NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B
+                | NfcAdapter.FLAG_READER_NFC_F | NfcAdapter.FLAG_READER_NFC_V, null);
+    }
+
+    private void switchRoutine() {
+        if (!save()) return;
+        List<String> names = Routines.names(this);
+        String[] labels = new String[names.size()];
+        for (int i = 0; i < labels.length; i++) {
+            boolean on = Routines.prefs(this, Routines.id(this, names.get(i))).getBoolean("active", false);
+            labels[i] = names.get(i) + (on ? "  (aktiv)" : "");
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Routinen")
+                .setItems(labels, (d, i) -> {
+                    Routines.select(this, names.get(i));
+                    recreate();
+                })
+                .show();
+    }
+
+    private void newRoutine() {
+        if (!save()) return;
+        EditText name = new EditText(this);
+        name.setHint("Name, z. B. Auto");
+        new AlertDialog.Builder(this)
+                .setTitle("Neue Routine")
+                .setView(name)
+                .setNegativeButton("Abbrechen", null)
+                .setPositiveButton("Anlegen", (d, w) -> {
+                    String n = name.getText().toString().trim();
+                    if (n.isEmpty() || Routines.names(this).contains(n)) {
+                        toast("Bitte einen neuen Namen eingeben");
+                        return;
+                    }
+                    Routines.create(this, n);
+                    recreate();
+                })
+                .show();
+    }
+
+    private void deleteRoutine() {
+        String name = Routines.currentName(this);
+        new AlertDialog.Builder(this)
+                .setMessage("„" + name + "“ löschen?")
+                .setNegativeButton("Abbrechen", null)
+                .setPositiveButton("Löschen", (d, w) -> {
+                    Routines.delete(this, name);
+                    recreate();
+                })
+                .show();
+    }
+
+    private void share(String name) {
+        try {
+            File dir = new File(getCacheDir(), "share");
+            dir.mkdirs();
+            File file = new File(dir, "Appstart-Routine.json");
+            Files.write(file.toPath(), Routines.export(this, Collections.singletonList(name))
+                    .getBytes(StandardCharsets.UTF_8));
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".files", file);
+            Intent send = new Intent(Intent.ACTION_SEND)
+                    .setType("application/json")
+                    .putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(ClipData.newRawUri("", uri));
+            startActivity(Intent.createChooser(send, "Routine teilen"));
+        } catch (IOException | JSONException e) {
+            toast("Teilen fehlgeschlagen");
+        }
+    }
+
+    private void exportRoutines(List<String> names) {
+        if (names.isEmpty()) { toast("Noch keine Routine gespeichert"); return; }
+        try {
+            pendingExport = Routines.export(this, names);
+        } catch (JSONException e) { toast("Export fehlgeschlagen"); return; }
+        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/json")
+                .putExtra(Intent.EXTRA_TITLE, "Appstart-Routinen.json"), 2);
+    }
+
+    private void importRoutines() {
+        // */*, weil manche Dateimanager .json nicht als JSON erkennen
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*"), 3);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        try {
+            if (request == 2) {
+                // Inhalt neu erzeugen, falls die Activity zwischendurch neu gestartet wurde
+                String json = pendingExport != null ? pendingExport : Routines.export(this, Routines.names(this));
+                try (OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) {
+                    out.write(json.getBytes(StandardCharsets.UTF_8));
+                }
+                toast("Exportiert");
+            } else if (request == 3) {
+                ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                try (InputStream in = getContentResolver().openInputStream(data.getData())) {
+                    byte[] part = new byte[4096];
+                    for (int n; (n = in.read(part)) > 0; ) {
+                        buffer.write(part, 0, n);
+                        if (buffer.size() > 1000000) throw new IOException("Datei zu groß");
+                    }
+                }
+                int count = Routines.importAll(this, new String(buffer.toByteArray(), StandardCharsets.UTF_8));
+                toast(count + " Routine(n) importiert. Zum Aktivieren laden.");
+            }
+        } catch (IOException | JSONException | SecurityException e) {
+            toast("Datei konnte nicht verarbeitet werden");
+        }
+    }
+
+    private void toast(String s) {
+        Toast.makeText(this, s, Toast.LENGTH_LONG).show();
     }
 
     private Switch toggle(String label, String key) {

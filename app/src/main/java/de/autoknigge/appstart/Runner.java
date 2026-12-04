@@ -2,6 +2,7 @@ package de.autoknigge.appstart;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
 import android.os.Handler;
 import android.os.Looper;
@@ -10,6 +11,7 @@ import android.view.Gravity;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.Toast;
+import java.util.ArrayDeque;
 import java.util.List;
 
 /**
@@ -19,11 +21,20 @@ import java.util.List;
 final class Runner {
     private static final Handler handler = new Handler(Looper.getMainLooper());
     private static Button stop;
+    private static String running;
+    private static final ArrayDeque<String> queue = new ArrayDeque<>();
 
-    static void run(Context context) {
+    /** Läuft schon eine Routine, wird die nächste hinten angestellt. */
+    static void run(Context context, String id) {
         Context c = context.getApplicationContext();
-        List<String> apps = Plan.apps(c);
-        if (stop != null || apps.isEmpty()) return;
+        if (stop != null) {
+            if (!id.equals(running) && !queue.contains(id)) queue.add(id);
+            return;
+        }
+        SharedPreferences p = Routines.prefs(c, id);
+        List<String> apps = Plan.apps(p);
+        if (apps.isEmpty()) return;
+        running = id;
         if (!Settings.canDrawOverlays(c)) {
             Toast.makeText(c, "Appstart: Berechtigung „Über anderen Apps anzeigen“ fehlt", Toast.LENGTH_LONG).show();
             return;
@@ -39,12 +50,15 @@ final class Runner {
         lp.y = 120;
         stop = new Button(c);
         stop.setText("Appstart stoppen");
-        stop.setOnClickListener(v -> finish(c));
+        stop.setOnClickListener(v -> {
+            queue.clear();
+            finish(c);
+        });
         c.getSystemService(WindowManager.class).addView(stop, lp);
 
-        long wait = Math.max(5, Plan.prefs(c).getInt("seconds", 30)) * 1000L;
-        boolean together = Plan.prefs(c).getBoolean("together", false);
-        long gap = Math.max(1, Plan.prefs(c).getInt("gap", 5)) * 1000L;
+        long wait = Math.max(5, p.getInt("seconds", 30)) * 1000L;
+        boolean together = p.getBoolean("together", false);
+        long gap = Math.max(1, p.getInt("gap", 5)) * 1000L;
         long delay = 700;
         for (String pkg : apps) {
             handler.postDelayed(() -> {
@@ -66,5 +80,8 @@ final class Runner {
         handler.removeCallbacksAndMessages(null);
         if (stop != null) c.getSystemService(WindowManager.class).removeView(stop);
         stop = null;
+        running = null;
+        String next = queue.poll();
+        if (next != null) handler.post(() -> run(c, next));
     }
 }
