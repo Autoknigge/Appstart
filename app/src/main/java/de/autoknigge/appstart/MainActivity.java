@@ -1,6 +1,8 @@
 package de.autoknigge.appstart;
 
 import android.app.Activity;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.nfc.NfcAdapter;
 import android.os.Handler;
 import android.os.Looper;
@@ -63,23 +65,27 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(40, 40, 40, 40);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(12), dp(12), dp(12), dp(12));
         ScrollView scroll = new ScrollView(this);
         scroll.setFitsSystemWindows(true);
-        scroll.addView(box);
+        scroll.addView(page);
         setContentView(scroll);
-
         selected.addAll(Plan.apps(Plan.prefs(this)));
-        TextView title = text("Routine: " + Routines.currentName(this));
-        title.setTextSize(20);
+        devices.addAll(Plan.prefs(this).getStringSet("btDevices", Collections.emptySet()));
+
+        tile(page, "Routine: " + Routines.currentName(this), 0xFFD6E4FF);
         button("Routine wechseln", this::switchRoutine);
         button("Neue Routine", this::newRoutine);
+
+        tile(page, "Apps", 0xFFD9F2D9);
         button("Apps auswählen", this::pickApps);
         chosen = new LinearLayout(this);
         chosen.setOrientation(LinearLayout.VERTICAL);
         box.addView(chosen);
+
+        tile(page, "Zeitplan", 0xFFFFE5C2);
         text("Uhrzeiten täglich (z. B. 7:00, 18:30)");
         times = field(Plan.prefs(this).getString("times", ""), InputType.TYPE_CLASS_TEXT);
         text("Alle … Minuten (0 = aus)");
@@ -88,56 +94,86 @@ public class MainActivity extends Activity {
         from = field(Plan.prefs(this).getString("from", ""), InputType.TYPE_CLASS_TEXT);
         text("Zeitfenster bis (z. B. 20:00)");
         to = field(Plan.prefs(this).getString("to", ""), InputType.TYPE_CLASS_TEXT);
-        together = new Switch(this);
-        together.setText("Alle Apps direkt nacheinander öffnen ");
-        together.setChecked(Plan.prefs(this).getBoolean("together", false));
-        box.addView(together);
-        text("Abstand beim direkten Öffnen in Sekunden (z. B. 5 bis 10)");
-        gap = field("" + Plan.prefs(this).getInt("gap", 5), InputType.TYPE_CLASS_NUMBER);
-        text("Wartezeit in Sekunden (je App bzw. nach dem gemeinsamen Öffnen, mindestens 5)");
-        seconds = field("" + Plan.prefs(this).getInt("seconds", 30), InputType.TYPE_CLASS_NUMBER);
-        active = new Switch(this);
-        active.setText("Routine aktiv (alle automatischen Auslöser)");
-        active.setChecked(Plan.prefs(this).getBoolean("active", false));
-        box.addView(active);
         text("Wochentage");
         LinearLayout week = new LinearLayout(this);
         String[] names = {"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"};
         for (int i = 0; i < 7; i++) {
             days[i] = new CheckBox(this);
             days[i].setText(names[i]);
+            days[i].setTextSize(12);
             days[i].setChecked((Plan.prefs(this).getInt("days", 127) & (1 << i)) != 0);
             week.addView(days[i], new LinearLayout.LayoutParams(0, -2, 1));
         }
         box.addView(week);
+
+        tile(page, "Ablauf", 0xFFFFF3B8);
+        together = toggle("Alle Apps direkt nacheinander öffnen", "together");
+        text("Abstand beim direkten Öffnen in Sekunden (z. B. 5 bis 10)");
+        gap = field("" + Plan.prefs(this).getInt("gap", 5), InputType.TYPE_CLASS_NUMBER);
+        text("Wartezeit in Sekunden (je App bzw. nach dem gemeinsamen Öffnen, mindestens 5)");
+        seconds = field("" + Plan.prefs(this).getInt("seconds", 30), InputType.TYPE_CLASS_NUMBER);
+
+        tile(page, "Auslöser", 0xFFEADBFF);
         onBoot = toggle("Nach Handy-Neustart starten", "onBoot");
         btOn = toggle("Bei Bluetooth-Verbindung starten", "btOn");
         btOff = toggle("Bei Bluetooth-Trennung starten", "btOff");
-        devices.addAll(Plan.prefs(this).getStringSet("btDevices", Collections.emptySet()));
         button("Bluetooth-Geräte auswählen", this::pickDevices);
         button("NFC-/RFID-Tag anlernen", this::learnTag);
         button("Angelernte Tags entfernen", () -> {
             Plan.prefs(this).edit().remove("tags").apply();
             toast("Tags dieser Routine entfernt");
         });
+        text("Schnellkachel: Schnelleinstellungen bearbeiten und „Appstart starten“ hineinziehen. "
+                + "Sie startet die angezeigte Routine.");
+
+        tile(page, "Starten", 0xFFC8F0EC);
+        active = toggle("Routine aktiv (alle automatischen Auslöser)", "active");
         button("Speichern", () -> save());
-        text("Mehrere aktive Routinen laufen parallel; treffen sie zusammen, nacheinander. "
-                + "Schnellkachel startet die angezeigte Routine.");
+        button("Jetzt testen", () -> { if (save()) Runner.run(this, Routines.currentId(this)); });
+        status = text("");
+        text("Mehrere aktive Routinen laufen parallel; treffen sie zusammen, nacheinander.");
+
+        tile(page, "Verwalten", 0xFFFFD9E3);
         button("Diese Routine teilen", () -> { if (save()) share(Routines.currentName(this)); });
         button("Diese Routine löschen", this::deleteRoutine);
         button("Alle Routinen exportieren", () -> { if (save()) exportRoutines(Routines.names(this)); });
         button("Routinen importieren", this::importRoutines);
-        text("Schnellkachel: Schnelleinstellungen bearbeiten und „Appstart starten“ hineinziehen.");
-        button("Jetzt testen", () -> { if (save()) Runner.run(this, Routines.currentId(this)); });
-        status = text("");
+
+        tile(page, "Hinweise und Rechtliches", 0xFFE6E8EC);
         overlay = button("Erlauben: Über anderen Apps anzeigen",
                 () -> open(Settings.ACTION_MANAGE_OVERLAY_PERMISSION));
         exact = button("Erlauben: Wecker und Erinnerungen",
                 () -> open(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM));
         text("Xiaomi/HyperOS: zusätzlich Autostart, „Pop-ups im Hintergrund“ und Akku „Keine Beschränkungen“ erlauben. "
                 + "Bei gesperrtem Display (PIN) erscheinen die Apps nicht.");
-        button("Eine Idee von autoknigge.de", () ->
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://autoknigge.de"))));
+        button("Datenschutz", () -> web("https://autoknigge.de/appstart/datenschutz.html"));
+        button("Impressum", () -> web("https://autoknigge.de/impressum"));
+        button("Eine Idee von autoknigge.de", () -> web("https://autoknigge.de"));
+    }
+
+    private void web(String url) {
+        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+    }
+
+    /** Neue farbige Kachel; folgende Elemente landen darin. */
+    private void tile(LinearLayout page, String title, int color) {
+        box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), dp(16));
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(color);
+        background.setCornerRadius(dp(18));
+        box.setBackground(background);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(12);
+        page.addView(box, lp);
+        TextView head = text(title);
+        head.setTextSize(19);
+        head.setTypeface(Typeface.DEFAULT_BOLD);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
     @Override
