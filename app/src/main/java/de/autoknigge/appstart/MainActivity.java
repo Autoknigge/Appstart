@@ -66,8 +66,8 @@ public class MainActivity extends Activity {
     private static final int GREEN = 0xFF276221;
     private static final int GREEN_END = 0xFF5BB450;
     private LinearLayout box;
-    private EditText times, minutes, from, to, seconds, gap, links, stopTimes;
-    private Switch active, together, onBoot, btOn, btOff, needLocation, stopBtOn, stopBtOff, stopAtEnd;
+    private EditText times, minutes, from, to, seconds, gap, links, stopTimes, randomMin, randomMax;
+    private Switch active, together, onBoot, btOn, btOff, needLocation, stopBtOn, stopBtOff, stopAtEnd, random;
     private final ToggleButton[] days = new ToggleButton[7];
     private LinearLayout week, monthBox, yearBox;
     private EditText monthDay, date;
@@ -129,6 +129,11 @@ public class MainActivity extends Activity {
         times = field(Plan.prefs(this).getString("times", ""), InputType.TYPE_CLASS_TEXT);
         text("Alle … Minuten (0 = aus)");
         minutes = field("" + Plan.prefs(this).getInt("minutes", 0), InputType.TYPE_CLASS_NUMBER);
+        random = toggle("Zufälliger Abstand (ersetzt „Alle … Minuten“)", "random");
+        text("Frühestens nach … Minuten");
+        randomMin = field("" + Plan.prefs(this).getInt("randomMin", 5), InputType.TYPE_CLASS_NUMBER);
+        text("Spätestens nach … Minuten");
+        randomMax = field("" + Plan.prefs(this).getInt("randomMax", 15), InputType.TYPE_CLASS_NUMBER);
         text("Zeitfenster von (z. B. 8:00, leer = ganztags)");
         from = field(Plan.prefs(this).getString("from", ""), InputType.TYPE_CLASS_TEXT);
         text("Zeitfenster bis (z. B. 20:00)");
@@ -453,12 +458,33 @@ public class MainActivity extends Activity {
             toast("Dasselbe Bluetooth-Ereignis kann nicht starten und stoppen");
             return false;
         }
+        int low = number(randomMin, 5);
+        int high = number(randomMax, 15);
+        if (random.isChecked() && (low < 1 || high < low)) {
+            toast("Zufall: mindestens 1 Minute, „spätestens“ nicht kleiner als „frühestens“");
+            return false;
+        }
+        // neu auslosen, wenn sich die Vorgaben ändern
+        android.content.SharedPreferences old = Plan.prefs(this);
+        if (random.isChecked() != old.getBoolean("random", false) || low != old.getInt("randomMin", 5)
+                || high != old.getInt("randomMax", 15) || repeat != old.getInt("repeat", 0)
+                || dayMask() != old.getInt("days", 127)
+                || !from.getText().toString().trim().equals(old.getString("from", ""))
+                || !to.getText().toString().trim().equals(old.getString("to", ""))
+                || !date.getText().toString().trim().equals(old.getString("date", ""))
+                || number(monthDay, 1) != old.getInt("monthDay", 1)
+                || !active.isChecked()) {
+            old.edit().remove("randomAt").apply();
+        }
         if (repeat == 2 && Plan.parseDate(date.getText().toString()) == null) {
             toast("Datum bitte als 24.12.");
             return false;
         }
         Plan.prefs(this).edit()
                 .putInt("repeat", repeat)
+                .putBoolean("random", random.isChecked())
+                .putInt("randomMin", low)
+                .putInt("randomMax", high)
                 .putString("stopTimes", stopTimes.getText().toString().trim())
                 .putBoolean("stopBtOn", stopBtOn.isChecked())
                 .putBoolean("stopBtOff", stopBtOff.isChecked())

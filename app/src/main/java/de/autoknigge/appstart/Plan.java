@@ -57,7 +57,8 @@ final class Plan {
         List<Integer> times = parseTimes(p.getString("times", ""));
         List<Integer> offsets = new ArrayList<>(); // Minuten ab Mitternacht, auch > 24 h
         if (times != null) offsets.addAll(times);
-        int step = p.getInt("minutes", 0);
+        boolean random = p.getBoolean("random", false); // ersetzt den festen Abstand
+        int step = random ? 0 : p.getInt("minutes", 0);
         List<Integer> from = parseTimes(p.getString("from", ""));
         List<Integer> to = parseTimes(p.getString("to", ""));
         if (step > 0 && from != null && to != null) {
@@ -91,7 +92,53 @@ final class Plan {
                 }
             }
         }
+        if (random) {
+            long at = randomNext(p, now);
+            if (at != 0) best = Math.min(best, at);
+        }
         return best == Long.MAX_VALUE ? 0 : best;
+    }
+
+    /** Zufälliger Zeitpunkt; bleibt gespeichert, bis er erreicht ist. */
+    private static long randomNext(SharedPreferences p, long now) {
+        long saved = p.getLong("randomAt", 0);
+        if (saved > now) return saved;
+        List<Integer> from = parseTimes(p.getString("from", ""));
+        List<Integer> to = parseTimes(p.getString("to", ""));
+        if (from == null || to == null) return 0;
+        int begin = from.isEmpty() ? 0 : from.get(0);
+        int end = to.isEmpty() ? 24 * 60 - 1 : to.get(0);
+        int min = Math.max(1, p.getInt("randomMin", 5));
+        int max = Math.max(min, p.getInt("randomMax", 15));
+        long delay = (min * 60L + (long) (Math.random() * ((max - min) * 60L + 1))) * 1000;
+        long at = now + delay;
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(at);
+        if (!inWindow(cal, begin, end) || !dayAllowed(p, cal)) {
+            // außerhalb: ab dem nächsten Fensterbeginn neu zählen
+            at = 0;
+            for (int day = 0; day <= 1470 && at == 0; day++) {
+                Calendar start = Calendar.getInstance();
+                start.setTimeInMillis(now);
+                start.add(Calendar.DAY_OF_MONTH, day);
+                start.set(Calendar.HOUR_OF_DAY, begin / 60);
+                start.set(Calendar.MINUTE, begin % 60);
+                start.set(Calendar.SECOND, 0);
+                start.set(Calendar.MILLISECOND, 0);
+                if (start.getTimeInMillis() <= now) continue;
+                long candidate = start.getTimeInMillis() + delay;
+                Calendar check = Calendar.getInstance();
+                check.setTimeInMillis(candidate);
+                if (inWindow(check, begin, end) && dayAllowed(p, check)) at = candidate;
+            }
+        }
+        p.edit().putLong("randomAt", at).apply();
+        return at;
+    }
+
+    private static boolean inWindow(Calendar cal, int begin, int end) {
+        int minute = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
+        return begin <= end ? minute >= begin && minute <= end : minute >= begin || minute <= end;
     }
 
     /** "24.12." -> {24, 12}; null bei Fehler. */
