@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
     private static final int GREEN = 0xFF276221;
     private static final int GREEN_END = 0xFF5BB450;
     private LinearLayout box;
-    private EditText times, minutes, from, to, seconds, gap;
+    private EditText times, minutes, from, to, seconds, gap, links;
     private Switch active, together, onBoot, btOn, btOff, needLocation;
     private final ToggleButton[] days = new ToggleButton[7];
     private LinearLayout week, monthBox, yearBox;
@@ -118,6 +118,11 @@ public class MainActivity extends Activity {
         chosen = new LinearLayout(this);
         chosen.setOrientation(LinearLayout.VERTICAL);
         box.addView(chosen);
+        text("Webseiten und YouTube-Kanäle (eine Adresse je Zeile)");
+        links = field(Plan.prefs(this).getString("links", ""),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        links.setHint("youtube.com/@Kanalname");
+        links.setHintTextColor(0xB3FFFFFF);
 
         tile(page, "Zeitplan", ORANGE, 0xFFFFC266, DARK);
         text("Uhrzeiten täglich (z. B. 7:00, 18:30)");
@@ -425,12 +430,17 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Uhrzeit bitte als 7:00, 18:30", Toast.LENGTH_LONG).show();
             return false;
         }
+        if (Plan.parseLinks(links.getText().toString()) == null) {
+            toast("Bitte gültige Web-Adressen eingeben, eine je Zeile");
+            return false;
+        }
         if (repeat == 2 && Plan.parseDate(date.getText().toString()) == null) {
             toast("Datum bitte als 24.12.");
             return false;
         }
         Plan.prefs(this).edit()
                 .putInt("repeat", repeat)
+                .putString("links", links.getText().toString().trim())
                 .putInt("monthDay", Math.max(1, Math.min(31, number(monthDay, 1))))
                 .putString("date", date.getText().toString().trim())
                 .putString("apps", String.join(",", selected))

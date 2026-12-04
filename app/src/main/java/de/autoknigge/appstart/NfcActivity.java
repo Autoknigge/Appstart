@@ -1,15 +1,20 @@
 package de.autoknigge.appstart;
 
 import android.app.Activity;
+import java.util.List;
+import java.util.ArrayList;
+import android.view.HapticFeedbackConstants;
+import android.os.Looper;
+import android.os.Handler;
+import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.nfc.NfcAdapter;
 import android.nfc.Tag;
 import android.os.Bundle;
-import android.widget.Toast;
 import java.util.Calendar;
 import java.util.Collections;
 
-/** Unsichtbar: startet die Routinen, für die der erkannte NFC-/RFID-Tag angelernt ist. */
+/** Zeigt kurz ein Popup und startet die Routinen, für die der erkannte NFC-/RFID-Tag angelernt ist. */
 public class NfcActivity extends Activity {
     static String uid(Tag tag) {
         StringBuilder s = new StringBuilder();
@@ -22,19 +27,43 @@ public class NfcActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         Tag tag = getIntent().getParcelableExtra(NfcAdapter.EXTRA_TAG);
-        if (tag != null) {
-            String uid = uid(tag);
-            boolean known = false;
-            for (String name : Routines.names(this)) {
-                String id = Routines.id(this, name);
-                SharedPreferences p = Routines.prefs(this, id);
-                if (!p.getStringSet("tags", Collections.emptySet()).contains(uid)) continue;
-                known = true;
-                if (p.getBoolean("active", false) && Plan.dayAllowed(p, Calendar.getInstance()))
-                    Runner.run(this, id);
-            }
-            if (!known) Toast.makeText(this, "AppStart: Tag nicht angelernt", Toast.LENGTH_SHORT).show();
+        if (tag == null) {
+            finish();
+            return;
         }
-        finish();
+        String uid = uid(tag);
+        List<String> start = new ArrayList<>(); // IDs
+        StringBuilder message = new StringBuilder();
+        for (String name : Routines.names(this)) {
+            String id = Routines.id(this, name);
+            SharedPreferences p = Routines.prefs(this, id);
+            if (!p.getStringSet("tags", Collections.emptySet()).contains(uid)) continue;
+            if (!p.getBoolean("active", false)) {
+                message.append("• ").append(name).append(": nicht aktiv\n");
+            } else if (!Plan.dayAllowed(p, Calendar.getInstance())) {
+                message.append("• ").append(name).append(": heute nicht\n");
+            } else {
+                message.append("• ").append(name).append(": startet gleich\n");
+                start.add(id);
+            }
+        }
+        if (message.length() == 0) message.append("Dieser Tag ist keiner Routine zugeordnet.");
+
+        Handler handler = new Handler(Looper.getMainLooper());
+        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("NFC-Tag erkannt")
+                .setMessage(message.toString().trim())
+                .setNegativeButton(start.isEmpty() ? "OK" : "Abbrechen", null)
+                .create();
+        dialog.setOnDismissListener(d -> {
+            handler.removeCallbacksAndMessages(null);
+            finish();
+        });
+        dialog.show();
+        dialog.getWindow().getDecorView().performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        handler.postDelayed(() -> {
+            for (String id : start) Runner.run(this, id);
+            dialog.dismiss();
+        }, 3000);
     }
 }

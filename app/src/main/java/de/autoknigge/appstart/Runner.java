@@ -1,9 +1,11 @@
 package de.autoknigge.appstart;
 
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
+import android.net.Uri;
 import android.location.LocationManager;
 import android.os.Handler;
 import android.os.Looper;
@@ -34,6 +36,8 @@ final class Runner {
         }
         SharedPreferences p = Routines.prefs(c, id);
         List<String> apps = Plan.apps(p);
+        List<String> links = Plan.parseLinks(p.getString("links", ""));
+        if (links != null) apps.addAll(links); // erst die Apps, dann die Webseiten
         if (apps.isEmpty()) return;
         if (!Settings.canDrawOverlays(c)) {
             Toast.makeText(c, "AppStart: Berechtigung „Über anderen Apps anzeigen“ fehlt", Toast.LENGTH_LONG).show();
@@ -103,8 +107,14 @@ final class Runner {
         long delay = 700;
         for (String pkg : apps) {
             handler.postDelayed(() -> {
-                Intent i = c.getPackageManager().getLaunchIntentForPackage(pkg);
-                if (i != null) c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                Intent i = pkg.contains("://") ? new Intent(Intent.ACTION_VIEW, Uri.parse(pkg))
+                        : c.getPackageManager().getLaunchIntentForPackage(pkg);
+                if (i == null) return;
+                try {
+                    c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (ActivityNotFoundException e) {
+                    Toast.makeText(c, "AppStart: Kein Programm für " + pkg, Toast.LENGTH_LONG).show();
+                }
             }, delay);
             delay += together ? gap : wait;
         }

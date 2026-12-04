@@ -25,6 +25,18 @@ final class Plan {
         return list;
     }
 
+    /** Eine Adresse je Zeile; nur Web-Adressen. null bei Fehler. */
+    static List<String> parseLinks(String text) {
+        List<String> out = new ArrayList<>();
+        for (String s : text.split("\\s+")) {
+            if (s.isEmpty()) continue;
+            if (!s.contains("://")) s = "https://" + s;
+            if (!s.matches("(?i)https?://[^/]+\\.[^/]+.*")) return null;
+            out.add(s);
+        }
+        return out;
+    }
+
     /** "7:00, 18:30" -> Minuten seit Mitternacht; null bei Fehler. */
     static List<Integer> parseTimes(String text) {
         List<Integer> out = new ArrayList<>();
