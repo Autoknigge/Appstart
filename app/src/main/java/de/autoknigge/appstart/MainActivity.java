@@ -1,6 +1,12 @@
 package de.autoknigge.appstart;
 
 import android.app.Activity;
+import android.nfc.tech.NdefFormatable;
+import android.nfc.tech.Ndef;
+import android.nfc.Tag;
+import android.nfc.NdefRecord;
+import android.nfc.NdefMessage;
+import android.nfc.FormatException;
 import android.widget.ToggleButton;
 import android.graphics.Color;
 import android.content.res.ColorStateList;
@@ -666,9 +672,46 @@ public class MainActivity extends Activity {
                     for (int i = 0; i < names.size(); i++)
                         if (checked[i + 1]) ids.add(Routines.id(this, names.get(i)));
                     if (!checked[0] && ids.isEmpty()) toast("Nichts ausgewählt");
-                    else learnTag(stopTag, checked[0], ids);
+                    else askWrite(stopTag, checked[0], ids);
                 })
                 .show();
+    }
+
+    private void askWrite(boolean stopTag, boolean all, List<String> ids) {
+        new AlertDialog.Builder(this)
+                .setTitle("Tag beschreiben?")
+                .setMessage("Dann öffnet der Tag direkt AppStart. Der bisherige Inhalt des Tags wird "
+                        + "überschrieben. Geht nur mit beschreibbaren Tags, nicht mit Bank- oder Ausweiskarten.")
+                .setPositiveButton("Beschreiben", (d, w) -> learnTag(stopTag, all, ids, true))
+                .setNegativeButton("Nur anlernen", (d, w) -> learnTag(stopTag, all, ids, false))
+                .show();
+    }
+
+    /** Schreibt den AppStart-Eintrag auf den Tag; false, wenn das nicht möglich ist. */
+    private boolean writeTag(Tag tag) {
+        NdefMessage message = new NdefMessage(
+                NdefRecord.createMime("application/vnd.de.autoknigge.appstart", new byte[0]),
+                NdefRecord.createApplicationRecord(getPackageName()));
+        try {
+            Ndef ndef = Ndef.get(tag);
+            if (ndef != null) {
+                try (Ndef n = ndef) {
+                    n.connect();
+                    if (!n.isWritable() || n.getMaxSize() < message.toByteArray().length) return false;
+                    n.writeNdefMessage(message);
+                    return true;
+                }
+            }
+            NdefFormatable blank = NdefFormatable.get(tag);
+            if (blank == null) return false;
+            try (NdefFormatable f = blank) {
+                f.connect();
+                f.format(message);
+                return true;
+            }
+        } catch (IOException | FormatException | RuntimeException e) {
+            return false;
+        }
     }
 
     private void addTag(android.content.SharedPreferences p, String key, String uid, boolean add) {
@@ -691,7 +734,7 @@ public class MainActivity extends Activity {
         else for (String id : ids) addTag(Routines.prefs(this, id), key, uid, true);
     }
 
-    private void learnTag(boolean stopTag, boolean all, List<String> ids) {
+    private void learnTag(boolean stopTag, boolean all, List<String> ids, boolean write) {
         NfcAdapter nfc = NfcAdapter.getDefaultAdapter(this);
         if (nfc == null) { toast("Dieses Gerät hat kein NFC"); return; }
         if (!nfc.isEnabled()) {
@@ -704,13 +747,18 @@ public class MainActivity extends Activity {
                 .create();
         dialog.setOnDismissListener(d -> nfc.disableReaderMode(this));
         dialog.show();
-        nfc.enableReaderMode(this, tag -> runOnUiThread(() -> {
+        nfc.enableReaderMode(this, tag -> {
+            boolean written = write && writeTag(tag); // außerhalb des Oberflächen-Threads
+            runOnUiThread(() -> {
             if (!dialog.isShowing()) return;
             assignTag(NfcActivity.uid(tag), stopTag, all, ids);
-            toast(stopTag ? "Stopp-Tag angelernt" : "Tag angelernt. Routinen müssen aktiv sein.");
+            toast((stopTag ? "Stopp-Tag angelernt" : "Tag angelernt. Routinen müssen aktiv sein.")
+                    + (!write ? "" : written ? " Tag beschrieben."
+                    : " Beschreiben nicht möglich, nur angelernt."));
             // erst Tag wegnehmen lassen, sonst löst er sofort aus
             new Handler(Looper.getMainLooper()).postDelayed(dialog::dismiss, 2000);
-        }), NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B
+            });
+        }, NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B
                 | NfcAdapter.FLAG_READER_NFC_F | NfcAdapter.FLAG_READER_NFC_V, null);
     }
 
