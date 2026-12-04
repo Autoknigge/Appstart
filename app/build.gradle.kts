@@ -1,10 +1,10 @@
 plugins { id("com.android.application") }
 
 android {
-    namespace = "de.autoknigge.apptakt"
+    namespace = "de.autoknigge.appstart"
     compileSdk = 36
     defaultConfig {
-        applicationId = "de.autoknigge.apptakt"
+        applicationId = "de.autoknigge.appstart"
         minSdk = 30
         targetSdk = 36
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
@@ -15,7 +15,7 @@ android {
         if (ks != null) create("fest") {
             storeFile = ks
             storePassword = System.getenv("KEYSTORE_PASSWORD")
-            keyAlias = System.getenv("KEY_ALIAS")?.ifEmpty { null } ?: "apptakt"
+            keyAlias = System.getenv("KEY_ALIAS")?.ifEmpty { null } ?: "appstart"
             keyPassword = System.getenv("KEYSTORE_PASSWORD")
         }
     }

@@ -1,4 +1,4 @@
-package de.autoknigge.apptakt;
+package de.autoknigge.appstart;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;

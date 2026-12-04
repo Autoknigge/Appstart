@@ -1,4 +1,4 @@
-package de.autoknigge.apptakt;
+package de.autoknigge.appstart;
 
 import android.content.Context;
 import android.content.Intent;
@@ -25,7 +25,7 @@ final class Runner {
         List<String> apps = Plan.apps(c);
         if (stop != null || apps.isEmpty()) return;
         if (!Settings.canDrawOverlays(c)) {
-            Toast.makeText(c, "AppTakt: Berechtigung „Über anderen Apps anzeigen“ fehlt", Toast.LENGTH_LONG).show();
+            Toast.makeText(c, "Appstart: Berechtigung „Über anderen Apps anzeigen“ fehlt", Toast.LENGTH_LONG).show();
             return;
         }
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
@@ -38,7 +38,7 @@ final class Runner {
         lp.gravity = Gravity.TOP | Gravity.END;
         lp.y = 120;
         stop = new Button(c);
-        stop.setText("AppTakt stoppen");
+        stop.setText("Appstart stoppen");
         stop.setOnClickListener(v -> finish(c));
         c.getSystemService(WindowManager.class).addView(stop, lp);
 

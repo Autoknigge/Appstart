@@ -1,4 +1,4 @@
-package de.autoknigge.apptakt;
+package de.autoknigge.appstart;
 
 import android.app.PendingIntent;
 import android.content.Intent;

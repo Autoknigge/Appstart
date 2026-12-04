@@ -1,4 +1,4 @@
-package de.autoknigge.apptakt;
+package de.autoknigge.appstart;
 
 import android.app.Activity;
 import android.os.Bundle;

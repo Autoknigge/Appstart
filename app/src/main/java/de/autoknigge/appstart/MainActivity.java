@@ -1,4 +1,4 @@
-package de.autoknigge.apptakt;
+package de.autoknigge.appstart;
 
 import android.app.Activity;
 import android.app.AlarmManager;
@@ -88,7 +88,7 @@ public class MainActivity extends Activity {
         devices.addAll(Plan.prefs(this).getStringSet("btDevices", Collections.emptySet()));
         button("Bluetooth-Geräte auswählen", this::pickDevices);
         button("Speichern", () -> save());
-        text("Schnellkachel: Schnelleinstellungen bearbeiten und „AppTakt starten“ hineinziehen.");
+        text("Schnellkachel: Schnelleinstellungen bearbeiten und „Appstart starten“ hineinziehen.");
         button("Jetzt testen", () -> { if (save()) Runner.run(this); });
         status = text("");
         overlay = button("Erlauben: Über anderen Apps anzeigen",
