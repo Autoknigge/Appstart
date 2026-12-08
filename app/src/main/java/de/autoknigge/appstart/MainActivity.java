@@ -162,7 +162,7 @@ public class MainActivity extends Activity {
         });
         button("Jetzt testen", () -> { if (save()) Runner.run(this, Routines.currentId(this), true); });
         status = text("");
-        text("Mehrere aktive Routinen laufen parallel; treffen sie zusammen, nacheinander.");
+        text("Mehrere aktive Routinen laufen unabhängig nebeneinander; zwei App-Starts liegen mindestens 4 Sekunden auseinander.");
 
         tile(page, "Apps", GREEN, 0xFF5BB450, Color.WHITE);
         button("Apps auswählen", this::pickApps);

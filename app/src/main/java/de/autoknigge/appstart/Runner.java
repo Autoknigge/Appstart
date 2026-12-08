@@ -20,20 +20,23 @@ import android.view.Gravity;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.Toast;
-import java.util.ArrayDeque;
+import android.os.SystemClock;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 
 /**
- * Öffnet die Apps nacheinander und geht danach zum Startbildschirm.
+ * Öffnet die Apps jeder Routine unabhängig von den anderen. Nur der Moment des Öffnens ist
+ * gesperrt (mindestens 4 s Abstand); Wartezeiten blockieren keine andere Routine.
  * Der sichtbare Stopp-Knopf (Overlay) erlaubt den Start aus dem Hintergrund und hält den Prozess aktiv.
  */
 final class Runner {
     private static final Handler handler = new Handler(Looper.getMainLooper());
+    private static final long SLOT = 4000;
     private static Button stop;
-    private static String running;
-    private static final ArrayDeque<String> queue = new ArrayDeque<>();
+    private static final Map<String, Object> sessions = new LinkedHashMap<>(); // Routine-ID -> Marke
+    private static long nextFree;
 
-    /** Läuft schon eine Routine, wird die nächste hinten angestellt. */
     static void run(Context context, String id) {
         run(context, id, false, 0);
     }
@@ -45,10 +48,7 @@ final class Runner {
 
     private static void run(Context context, String id, boolean force, int tries) {
         Context c = context.getApplicationContext();
-        if (stop != null) {
-            if (!id.equals(running) && !queue.contains(id)) queue.add(id);
-            return;
-        }
+        if (sessions.containsKey(id)) return; // läuft schon
         SharedPreferences p = Routines.prefs(c, id);
         List<String> apps = Plan.apps(p);
         List<String> links = Plan.parseLinks(p.getString("links", ""));
@@ -70,47 +70,65 @@ final class Runner {
             Toast.makeText(c, "AppStart: Berechtigung „Über anderen Apps anzeigen“ fehlt", Toast.LENGTH_LONG).show();
             return;
         }
-        running = id;
+        Object token = new Object();
+        sessions.put(id, token);
         History.add(c, "▶ " + name(c, id));
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-                        | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
-                PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.TOP | Gravity.END;
-        lp.y = 120;
-        stop = new Button(c);
-        stop.setText("AppStart stoppen");
-        stop.setOnClickListener(v -> {
-            queue.clear();
-            finish(c);
-        });
-        c.getSystemService(WindowManager.class).addView(stop, lp);
-
-        String name = name(c, id);
-        stop.setText("Stopp: " + name);
+        showOverlay(c);
         LocationManager location = c.getSystemService(LocationManager.class);
         if (p.getBoolean("needLocation", false) && !location.isLocationEnabled()) {
             stop.setText("Standort einschalten (Antippen bricht ab)");
             c.startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            waitForLocation(c, p, apps, location, name, 30);
+            waitForLocation(c, id, token, p, apps, location, 30);
         } else {
-            openApps(c, p, apps);
+            begin(c, id, token, p, apps);
+        }
+    }
+
+    private static void showOverlay(Context c) {
+        if (stop == null) {
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                            | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.TOP | Gravity.END;
+            lp.y = 120;
+            stop = new Button(c);
+            stop.setOnClickListener(v -> stopAll(c));
+            c.getSystemService(WindowManager.class).addView(stop, lp);
+        }
+        updateOverlay(c);
+    }
+
+    private static void updateOverlay(Context c) {
+        if (stop == null) return;
+        if (sessions.size() == 1) {
+            stop.setText("Stopp: " + name(c, sessions.keySet().iterator().next()));
+        } else {
+            stop.setText("Alle stoppen (" + sessions.size() + " laufen)");
+        }
+    }
+
+    private static void hideOverlay(Context c) {
+        if (stop != null && sessions.isEmpty()) {
+            c.getSystemService(WindowManager.class).removeView(stop);
+            stop = null;
         }
     }
 
     /** Alle 2 s prüfen; nach einer Minute geht es auch ohne Standort weiter. */
-    private static void waitForLocation(Context c, SharedPreferences p, List<String> apps,
-                                        LocationManager location, String name, int tries) {
+    private static void waitForLocation(Context c, String id, Object token, SharedPreferences p,
+                                        List<String> apps, LocationManager location, int tries) {
         handler.postDelayed(() -> {
+            if (sessions.get(id) != token) return;
             if (location.isLocationEnabled() || tries <= 0) {
-                stop.setText("Stopp: " + name);
-                openApps(c, p, apps);
+                updateOverlay(c);
+                begin(c, id, token, p, apps);
             } else {
-                waitForLocation(c, p, apps, location, name, tries - 1);
+                waitForLocation(c, id, token, p, apps, location, tries - 1);
             }
         }, 2000);
     }
@@ -156,79 +174,91 @@ final class Runner {
 
     /** Für die Übersicht in der App. */
     static String state(Context c) {
-        if (running == null) return "";
-        StringBuilder s = new StringBuilder("\n▶ Läuft jetzt: " + name(c, running));
-        for (String id : queue) s.append("\n⏳ Wartet auf den Start: ").append(name(c, id));
+        StringBuilder s = new StringBuilder();
+        for (String id : sessions.keySet()) s.append("\n▶ Läuft jetzt: ").append(name(c, id));
         return s.toString();
     }
 
-    private static void openApps(Context c, SharedPreferences p, List<String> apps) {
+    private static void begin(Context c, String id, Object token, SharedPreferences p, List<String> apps) {
+        handler.postAtTime(() -> step(c, id, token, p, apps, 0), token, SystemClock.uptimeMillis() + 700);
+    }
+
+    /** Öffnet eine App; ist gerade eine andere Routine dran, wird um wenige Sekunden verschoben. */
+    private static void step(Context c, String id, Object token, SharedPreferences p, List<String> apps, int i) {
+        if (sessions.get(id) != token) return; // abgebrochen
+        long now = SystemClock.uptimeMillis();
+        if (now < nextFree) {
+            handler.postAtTime(() -> step(c, id, token, p, apps, i), token, nextFree);
+            return;
+        }
+        nextFree = now + SLOT;
+        open(c, apps.get(i));
         long wait = Math.max(5, p.getInt("seconds", 30)) * 1000L;
         boolean together = p.getBoolean("together", false);
         long gap = Math.max(1, p.getInt("gap", 5)) * 1000L;
         boolean random = p.getBoolean("random", false);
-        long delay = 700;
-        for (String pkg : apps) {
-            handler.postDelayed(() -> {
-                Intent i = pkg.contains("://") ? new Intent(Intent.ACTION_VIEW, Uri.parse(pkg))
-                        : c.getPackageManager().getLaunchIntentForPackage(pkg);
-                if (i == null) return;
-                if (pkg.contains("://")) i.putExtra("com.android.browser.create_new_tab", true); // neuer Tab (Chrome)
-                try {
-                    c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                } catch (ActivityNotFoundException e) {
-                    Toast.makeText(c, "AppStart: Kein Programm für " + pkg, Toast.LENGTH_LONG).show();
-                }
-            }, delay);
-            if (together) delay += gap;
-            else if (random) {
-                int mn = Math.max(1, p.getInt("randomMin", 5));
-                int mx = Math.max(mn, p.getInt("randomMax", 15));
-                delay += (mn * 60L + (long) (Math.random() * ((mx - mn) * 60L + 1))) * 1000; // je App zufällig
-            } else delay += wait;
+        if (i == apps.size() - 1) {
+            handler.postAtTime(() -> end(c, id, token), token, now + wait);
+            return;
         }
-        if (random && !together) delay += wait;
-        if (together) delay += wait; // alle gestartet, dann gemeinsam warten
-        handler.postDelayed(() -> {
-            c.startActivity(new Intent(Intent.ACTION_MAIN)
-                    .addCategory(Intent.CATEGORY_HOME)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            handler.postDelayed(() -> finish(c), 1000);
-        }, delay);
+        long pause = wait;
+        if (together) pause = gap;
+        else if (random) {
+            int mn = Math.max(1, p.getInt("randomMin", 5));
+            int mx = Math.max(mn, p.getInt("randomMax", 15));
+            pause = (mn * 60L + (long) (Math.random() * ((mx - mn) * 60L + 1))) * 1000; // je App zufällig
+        }
+        handler.postAtTime(() -> step(c, id, token, p, apps, i + 1), token, now + pause);
     }
 
-    /** Bricht laufende und wartende Routinen ab und geht zum Startbildschirm. */
+    private static void open(Context c, String pkg) {
+        Intent i = pkg.contains("://") ? new Intent(Intent.ACTION_VIEW, Uri.parse(pkg))
+                : c.getPackageManager().getLaunchIntentForPackage(pkg);
+        if (i == null) return;
+        if (pkg.contains("://")) i.putExtra("com.android.browser.create_new_tab", true); // neuer Tab (Chrome)
+        try {
+            c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(c, "AppStart: Kein Programm für " + pkg, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Routine fertig; der Startbildschirm kommt erst, wenn keine andere mehr läuft. */
+    private static void end(Context c, String id, Object token) {
+        if (sessions.get(id) != token) return;
+        sessions.remove(id);
+        afterLeave(c);
+    }
+
+    private static void afterLeave(Context c) {
+        if (sessions.isEmpty()) {
+            home(c);
+            handler.postDelayed(() -> hideOverlay(c), 1000);
+        } else {
+            updateOverlay(c);
+        }
+    }
+
+    /** Bricht alle laufenden Routinen ab und geht zum Startbildschirm. */
     static void stopAll(Context context) {
-        queue.clear();
         Context c = context.getApplicationContext();
-        if (stop == null) home(context);
-        else abort(c);
+        handler.removeCallbacksAndMessages(null);
+        sessions.clear();
+        home(c);
+        handler.postDelayed(() -> hideOverlay(c), 1000);
     }
 
     /** Stoppt nur diese Routine; läuft sie nicht, passiert nichts. */
     static void stop(Context context, String id) {
-        queue.remove(id);
-        if (stop != null && id.equals(running)) abort(context.getApplicationContext());
-    }
-
-    private static void abort(Context c) {
-        handler.removeCallbacksAndMessages(null);
-        home(c);
-        handler.postDelayed(() -> finish(c), 1000);
+        Object token = sessions.remove(id);
+        if (token == null) return;
+        handler.removeCallbacksAndMessages(token);
+        afterLeave(context.getApplicationContext());
     }
 
     private static void home(Context c) {
         c.startActivity(new Intent(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_HOME)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-    }
-
-    private static void finish(Context c) {
-        handler.removeCallbacksAndMessages(null);
-        if (stop != null) c.getSystemService(WindowManager.class).removeView(stop);
-        stop = null;
-        running = null;
-        String next = queue.poll();
-        if (next != null) handler.post(() -> run(c, next));
     }
 }
