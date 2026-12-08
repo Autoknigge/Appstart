@@ -151,6 +151,7 @@ public class MainActivity extends Activity {
         Button[] activeBtn = new Button[1];
         activeBtn[0] = square(squares, "", () -> {
             active.setChecked(!active.isChecked());
+            if (!save()) active.setChecked(!active.isChecked()); // wirkt sofort; bei Fehler zurück
             styleActive(activeBtn[0]);
         });
         styleActive(activeBtn[0]);
@@ -647,6 +648,7 @@ public class MainActivity extends Activity {
         }
         // neu auslosen, wenn sich die Vorgaben ändern
         android.content.SharedPreferences old = Plan.prefs(this);
+        boolean wasActive = old.getBoolean("active", false);
         if (random.isChecked() != old.getBoolean("random", false) || low != old.getInt("randomMin", 5)
                 || high != old.getInt("randomMax", 15) || repeat != old.getInt("repeat", 0)
                 || dayMask() != old.getInt("days", 127)
@@ -696,6 +698,7 @@ public class MainActivity extends Activity {
                 .putBoolean("active", active.isChecked())
                 .apply();
         Plan.schedule(this);
+        if (wasActive && !active.isChecked()) Runner.stop(this, Routines.currentId(this)); // laufende Routine beenden
         refresh();
         baseline = snapshot();
         return true;
