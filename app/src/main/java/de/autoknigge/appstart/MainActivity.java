@@ -369,12 +369,6 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
-        if (adView != null) adView.resume();
-    }
-
-    @Override
     protected void onDestroy() {
         if (adView != null) adView.destroy();
         super.onDestroy();
@@ -593,6 +587,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (adView != null) adView.resume();
         setup.setText(Settings.canDrawOverlays(this) && !needsExact()
                 ? "Einrichtung prüfen" : "Einrichtung: Berechtigung fehlt");
         // nach der Rückkehr aus den Einstellungen weiterfragen
