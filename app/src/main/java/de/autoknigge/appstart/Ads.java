@@ -7,6 +7,8 @@ import android.widget.Toast;
 import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.AdSize;
 import com.google.android.gms.ads.AdView;
+import com.google.android.gms.ads.LoadAdError;
+import com.google.android.gms.ads.appopen.AppOpenAd;
 import com.google.android.gms.ads.MobileAds;
 import com.google.android.ump.ConsentInformation;
 import com.google.android.ump.ConsentRequestParameters;
@@ -15,6 +17,7 @@ import com.google.android.ump.UserMessagingPlatform;
 /** Banner am Fuß der App mit Einwilligungsabfrage (UMP). Nur die App selbst zeigt Werbung, nie die Hintergrundstarts. */
 final class Ads {
     private static boolean started;
+    private static boolean openAdTried;
 
     static AdView attach(Activity a, LinearLayout container) {
         AdView ad = new AdView(a);
@@ -37,6 +40,20 @@ final class Ads {
             MobileAds.initialize(ad.getContext());
         }
         if (!ad.isLoading()) ad.loadAd(new AdRequest.Builder().build());
+        if (!openAdTried && ad.getContext() instanceof Activity) { // Start-Anzeige nur einmal je App-Start
+            openAdTried = true;
+            Activity a = (Activity) ad.getContext();
+            AppOpenAd.load(a, a.getString(R.string.ad_start_id), new AdRequest.Builder().build(),
+                    new AppOpenAd.AppOpenAdLoadCallback() {
+                        @Override
+                        public void onAdLoaded(AppOpenAd open) {
+                            if (!a.isFinishing() && !a.isDestroyed()) open.show(a);
+                        }
+
+                        @Override
+                        public void onAdFailedToLoad(LoadAdError error) { }
+                    });
+        }
     }
 
     /** Werbe-Einstellungen erneut öffnen (Pflicht in der EU). */
