@@ -157,8 +157,8 @@ final class Runner {
     /** Für die Übersicht in der App. */
     static String state(Context c) {
         if (running == null) return "";
-        StringBuilder s = new StringBuilder("\nLäuft gerade: " + name(c, running));
-        for (String id : queue) s.append("\nWartet: ").append(name(c, id));
+        StringBuilder s = new StringBuilder("\n▶ Läuft jetzt: " + name(c, running));
+        for (String id : queue) s.append("\n⏳ Wartet auf den Start: ").append(name(c, id));
         return s.toString();
     }
 

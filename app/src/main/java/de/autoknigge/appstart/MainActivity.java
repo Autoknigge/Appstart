@@ -130,10 +130,11 @@ public class MainActivity extends Activity {
         selected.addAll(Plan.apps(Plan.prefs(this)));
         devices.addAll(Plan.prefs(this).getStringSet("btDevices", Collections.emptySet()));
 
-        tile(page, "Routine: " + Routines.currentName(this), 0xFF123A2E, 0xFF2B5848, LIGHT);
+        tile(page, "Routinen", 0xFF123A2E, 0xFF2B5848, LIGHT);
         LinearLayout squares = new LinearLayout(this);
         box.addView(squares);
-        square(squares, "⇄\nRoutine\nwechseln", this::switchRoutine);
+        String cur = Routines.currentName(this);
+        square(squares, "Bearbeite\nRoutine\n" + (cur.length() > 12 ? cur.substring(0, 11) + "…" : cur), this::switchRoutine);
         square(squares, "＋\nNeue\nRoutine", this::newRoutine);
         square(squares, "✕\nRoutine\nlöschen", this::deleteRoutine);
         LinearLayout squares2 = new LinearLayout(this);
@@ -626,7 +627,7 @@ public class MainActivity extends Activity {
                     : hasTrigger(p) ? "kein Termin, startet per Auslöser"
                     : "kein Zeitplan und kein Auslöser eingestellt");
         }
-        overview.setText("Aktive Routinen:" + (all.toString().contains("•") ? "" : " keine") + all);
+        overview.setText("Aktive Routinen (nächster Start):" + (all.toString().contains("•") ? "" : " keine") + all);
         long next = Plan.next(Plan.prefs(this));
         status.setText(next == 0 ? "Kein Lauf geplant"
                 : "Nächster Lauf: " + DateFormat.format("dd.MM. HH:mm", next));
