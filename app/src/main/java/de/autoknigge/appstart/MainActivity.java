@@ -152,7 +152,7 @@ public class MainActivity extends Activity {
         times = field(Plan.prefs(this).getString("times", ""), InputType.TYPE_CLASS_TEXT);
         text("Alle … Minuten (0 = aus)");
         minutes = field("" + Plan.prefs(this).getInt("minutes", 0), InputType.TYPE_CLASS_NUMBER);
-        random = toggle("Zufälliger Abstand (ersetzt „Alle … Minuten“)", "random");
+        random = toggle("Zufälliger Abstand (ersetzt „Alle … Minuten“; ohne „schnell hintereinander“ öffnet jede App/Webseite zu eigener Zufallszeit)", "random");
         text("Frühestens nach … Minuten");
         randomMin = field("" + Plan.prefs(this).getInt("randomMin", 5), InputType.TYPE_CLASS_NUMBER);
         text("Spätestens nach … Minuten");

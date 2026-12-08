@@ -104,6 +104,7 @@ final class Runner {
         long wait = Math.max(5, p.getInt("seconds", 30)) * 1000L;
         boolean together = p.getBoolean("together", false);
         long gap = Math.max(1, p.getInt("gap", 5)) * 1000L;
+        boolean random = p.getBoolean("random", false);
         long delay = 700;
         for (String pkg : apps) {
             handler.postDelayed(() -> {
@@ -117,8 +118,14 @@ final class Runner {
                     Toast.makeText(c, "AppStart: Kein Programm für " + pkg, Toast.LENGTH_LONG).show();
                 }
             }, delay);
-            delay += together ? gap : wait;
+            if (together) delay += gap;
+            else if (random) {
+                int mn = Math.max(1, p.getInt("randomMin", 5));
+                int mx = Math.max(mn, p.getInt("randomMax", 15));
+                delay += (mn * 60L + (long) (Math.random() * ((mx - mn) * 60L + 1))) * 1000; // je App zufällig
+            } else delay += wait;
         }
+        if (random && !together) delay += wait;
         if (together) delay += wait; // alle gestartet, dann gemeinsam warten
         handler.postDelayed(() -> {
             c.startActivity(new Intent(Intent.ACTION_MAIN)
