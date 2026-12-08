@@ -206,8 +206,14 @@ public class MainActivity extends Activity {
         tile(page, "Ablauf", GREEN, 0xFF5BB450, Color.WHITE);
         together = toggle("Apps schnell hintereinander starten (ohne Pause je App)", "together");
         needLocation = toggle("Vor dem Start prüfen, ob der Standort an ist (z. B. Blitzer-App)", "needLocation");
-        text("Sekunden zwischen den App-Starts (nur bei „schnell hintereinander“, z. B. 5–10)");
+        TextView gapText = text("Sekunden zwischen den App-Starts (z. B. 5–10)");
         gap = field("" + Plan.prefs(this).getInt("gap", 5), InputType.TYPE_CLASS_NUMBER);
+        together.setOnCheckedChangeListener((v, on) -> {
+            gapText.setVisibility(on ? View.VISIBLE : View.GONE);
+            gap.setVisibility(on ? View.VISIBLE : View.GONE);
+        });
+        gapText.setVisibility(together.isChecked() ? View.VISIBLE : View.GONE);
+        gap.setVisibility(together.isChecked() ? View.VISIBLE : View.GONE);
         text("Sekunden Pause, bevor es zurück zum Startbildschirm geht (an: nach der letzten App, aus: nach jeder App; mind. 5)");
         seconds = field("" + Plan.prefs(this).getInt("seconds", 30), InputType.TYPE_CLASS_NUMBER);
 
