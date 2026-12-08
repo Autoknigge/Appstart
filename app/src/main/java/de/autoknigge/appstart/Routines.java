@@ -14,7 +14,7 @@ final class Routines {
     private static final String[] TEXT = {"apps", "times", "from", "to", "date", "links", "stopTimes", "quietFrom", "quietTo", "pauseUntil"};
     private static final String[] NUMBER = {"minutes", "gap", "seconds", "days", "repeat", "monthDay", "randomMin", "randomMax"};
     private static final String[] FLAG = {"together", "onBoot", "btOn", "btOff", "active", "needLocation",
-            "stopBtOn", "stopBtOff", "stopAtEnd", "random", "needCharger", "needWifi"};
+            "stopBtOn", "stopBtOff", "stopAtEnd", "random", "needCharger", "needWifi", "waitCall"};
 
     /** Verzeichnis: Name -> ID. Jede Routine hat eine eigene Einstellungsdatei. */
     private static SharedPreferences store(Context c) {

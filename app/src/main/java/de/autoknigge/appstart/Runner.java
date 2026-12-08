@@ -60,7 +60,7 @@ final class Runner {
                 History.add(c, name(c, id) + ": übersprungen (" + why + ")");
                 return;
             }
-            if (inCall(c) && tries < 20) { // Anruf läuft: alle 30 s neu versuchen, höchstens 10 Minuten
+            if (p.getBoolean("waitCall", false) && inCall(c) && tries < 20) { // Anruf läuft: alle 30 s neu versuchen, höchstens 10 Minuten
                 if (tries == 0) History.add(c, name(c, id) + ": verschoben (Anruf)");
                 handler.postDelayed(() -> run(c, id, false, tries + 1), 30000);
                 return;

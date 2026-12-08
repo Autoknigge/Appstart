@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
     private static final int GREEN_END = 0xFF5BB450;
     private LinearLayout box;
     private EditText quietFrom, quietTo, pauseUntil;
-    private Switch needCharger, needWifi;
+    private Switch needCharger, needWifi, waitCall;
     private EditText times, minutes, from, to, seconds, gap, links, stopTimes, randomMin, randomMax;
     private Switch active, together, onBoot, btOn, btOff, needLocation, stopBtOn, stopBtOff, stopAtEnd, random;
     private final ToggleButton[] days = new ToggleButton[7];
@@ -136,7 +136,32 @@ public class MainActivity extends Activity {
         square(squares, "⇄\nRoutine\nwechseln", this::switchRoutine);
         square(squares, "＋\nNeue\nRoutine", this::newRoutine);
         square(squares, "✕\nRoutine\nlöschen", this::deleteRoutine);
+        LinearLayout squares2 = new LinearLayout(this);
+        box.addView(squares2);
+        square(squares2, "📋\nRoutine\nkopieren", this::copyRoutine);
+        square(squares2, "📤\nRoutine\nteilen", () -> { if (save()) share(Routines.currentName(this)); });
+        square(squares2, "💾\nAlle\nexportieren", () -> { if (save()) exportRoutines(Routines.names(this)); });
+        LinearLayout squares3 = new LinearLayout(this);
+        box.addView(squares3);
+        square(squares3, "📥\nRoutinen\nimportieren", this::importRoutines);
+        square(squares3, "🕘\nVerlauf\nanzeigen", this::showHistory);
+        android.widget.Space filler = new android.widget.Space(this);
+        squares3.addView(filler, new LinearLayout.LayoutParams(0, 1, 1));
         overview = text("");
+
+        tile(page, "Starten", 0xFFD47E30, 0xFFFFB27A, DARK);
+        active = toggle("Routine aktiv (alle automatischen Auslöser)", "active");
+        Button saveButton = button("Speichern", () -> { });
+        saveButton.setOnClickListener(v -> {
+            buzz(v);
+            if (!save()) return; // Fehler wird als Hinweis angezeigt
+            saveButton.setText("✓ Gespeichert");
+            toast("Gespeichert");
+            saveButton.postDelayed(() -> saveButton.setText("Speichern"), 2500);
+        });
+        button("Jetzt testen", () -> { if (save()) Runner.run(this, Routines.currentId(this), true); });
+        status = text("");
+        text("Mehrere aktive Routinen laufen parallel; treffen sie zusammen, nacheinander.");
 
         tile(page, "Apps", GREEN, 0xFF5BB450, Color.WHITE);
         button("Apps auswählen", this::pickApps);
@@ -222,13 +247,14 @@ public class MainActivity extends Activity {
         tile(page, "Bedingungen", GREEN, 0xFF5BB450, Color.WHITE);
         needCharger = toggle("Nur starten, wenn das Handy lädt", "needCharger");
         needWifi = toggle("Nur starten, wenn WLAN verbunden ist", "needWifi");
+        waitCall = toggle("Bei laufendem Anruf bis zu 10 Minuten warten", "waitCall");
         text("Ruhezeit: nicht starten von (z. B. 22:00)");
         quietFrom = field(Plan.prefs(this).getString("quietFrom", ""), InputType.TYPE_CLASS_TEXT);
         text("bis (z. B. 06:00)");
         quietTo = field(Plan.prefs(this).getString("quietTo", ""), InputType.TYPE_CLASS_TEXT);
         text("Pausieren bis einschließlich (z. B. 31.12.2026, leer = nicht pausiert)");
         pauseUntil = field(Plan.prefs(this).getString("pauseUntil", ""), InputType.TYPE_CLASS_TEXT);
-        text("Gilt für automatische Starts. Während eines Anrufs wartet AppStart bis zu 10 Minuten. „Jetzt testen“, Kachel, Widget und NFC starten immer.");
+        text("Gilt für automatische Starts. „Jetzt testen“, Kachel, Widget und NFC starten immer.");
 
         tile(page, "Auslöser", GREEN, 0xFF5BB450, Color.WHITE);
         onBoot = toggle("Nach Handy-Neustart starten", "onBoot");
@@ -254,27 +280,6 @@ public class MainActivity extends Activity {
         button("Stopp-Tag anlernen", () -> chooseTagScope(true));
         text("Bluetooth nutzt die unter „Auslöser“ gewählten Geräte. Auch das Symbol „AppStart stoppen“ "
                 + "in den Schnelleinstellungen stoppt alles. Apps werden nicht beendet.");
-
-        tile(page, "Starten", 0xFFD47E30, 0xFFFFB27A, DARK);
-        active = toggle("Routine aktiv (alle automatischen Auslöser)", "active");
-        Button saveButton = button("Speichern", () -> { });
-        saveButton.setOnClickListener(v -> {
-            buzz(v);
-            if (!save()) return; // Fehler wird als Hinweis angezeigt
-            saveButton.setText("✓ Gespeichert");
-            toast("Gespeichert");
-            saveButton.postDelayed(() -> saveButton.setText("Speichern"), 2500);
-        });
-        button("Jetzt testen", () -> { if (save()) Runner.run(this, Routines.currentId(this), true); });
-        status = text("");
-        text("Mehrere aktive Routinen laufen parallel; treffen sie zusammen, nacheinander.");
-
-        tile(page, "Verwalten", 0xFF123A2E, 0xFF2B5848, LIGHT);
-        button("Diese Routine teilen", () -> { if (save()) share(Routines.currentName(this)); });
-        button("Alle Routinen exportieren", () -> { if (save()) exportRoutines(Routines.names(this)); });
-        button("Routinen importieren", this::importRoutines);
-        button("Diese Routine kopieren", this::copyRoutine);
-        button("Verlauf anzeigen", this::showHistory);
 
         tile(page, "Hinweise und Rechtliches", 0xFF123A2E, 0xFF2B5848, LIGHT);
         setup = button("Einrichtung prüfen", this::showSetup);
@@ -574,6 +579,7 @@ public class MainActivity extends Activity {
                 .putBoolean("needLocation", needLocation.isChecked())
                 .putBoolean("needCharger", needCharger.isChecked())
                 .putBoolean("needWifi", needWifi.isChecked())
+                .putBoolean("waitCall", waitCall.isChecked())
                 .putString("quietFrom", qf)
                 .putString("quietTo", qt)
                 .putString("pauseUntil", pu)
