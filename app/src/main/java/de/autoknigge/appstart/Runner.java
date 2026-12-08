@@ -110,6 +110,7 @@ final class Runner {
                 Intent i = pkg.contains("://") ? new Intent(Intent.ACTION_VIEW, Uri.parse(pkg))
                         : c.getPackageManager().getLaunchIntentForPackage(pkg);
                 if (i == null) return;
+                if (pkg.contains("://")) i.putExtra("com.android.browser.create_new_tab", true); // neuer Tab (Chrome)
                 try {
                     c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 } catch (ActivityNotFoundException e) {
