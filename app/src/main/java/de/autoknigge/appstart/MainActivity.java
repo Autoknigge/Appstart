@@ -204,11 +204,11 @@ public class MainActivity extends Activity {
         showRepeat();
 
         tile(page, "Ablauf", GREEN, 0xFF5BB450, Color.WHITE);
-        together = toggle("Alle Apps direkt nacheinander öffnen", "together");
-        needLocation = toggle("Vorher Standort prüfen (z. B. für Blitzer-Apps)", "needLocation");
-        text("Abstand beim direkten Öffnen in Sekunden (z. B. 5 bis 10)");
+        together = toggle("Apps schnell hintereinander starten (ohne Pause je App)", "together");
+        needLocation = toggle("Vor dem Start prüfen, ob der Standort an ist (z. B. Blitzer-App)", "needLocation");
+        text("Sekunden zwischen den App-Starts (nur bei „schnell hintereinander“, z. B. 5–10)");
         gap = field("" + Plan.prefs(this).getInt("gap", 5), InputType.TYPE_CLASS_NUMBER);
-        text("Wartezeit in Sekunden (je App bzw. nach dem gemeinsamen Öffnen, mindestens 5)");
+        text("Sekunden Pause, bevor es zurück zum Startbildschirm geht (an: nach der letzten App, aus: nach jeder App; mind. 5)");
         seconds = field("" + Plan.prefs(this).getInt("seconds", 30), InputType.TYPE_CLASS_NUMBER);
 
         tile(page, "Auslöser", GREEN, 0xFF5BB450, Color.WHITE);
