@@ -42,6 +42,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
@@ -87,6 +88,9 @@ public class MainActivity extends Activity {
     private static boolean setupShown;
     private final Set<String> devices = new HashSet<>();
     private TextView status, overview;
+    private Button saveButton;
+    private LinearLayout root;
+    private String baseline = "";
     private LinearLayout chosen;
     private String pendingExport;
     private final List<String> selected = new ArrayList<>();
@@ -95,6 +99,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         LinearLayout page = new LinearLayout(this);
+        root = page;
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(12), dp(12), dp(12), dp(12));
         ScrollView scroll = new ScrollView(this);
@@ -131,36 +136,41 @@ public class MainActivity extends Activity {
         devices.addAll(Plan.prefs(this).getStringSet("btDevices", Collections.emptySet()));
 
         tile(page, "Routinen", 0xFF123A2E, 0xFF2B5848, LIGHT);
+        active = new Switch(this); // nicht sichtbar; der Schalter ist der Quadrat-Button
+        active.setChecked(Plan.prefs(this).getBoolean("active", false));
         LinearLayout squares = new LinearLayout(this);
         box.addView(squares);
         String cur = Routines.currentName(this);
         square(squares, "Bearbeite\nRoutine\n" + (cur.length() > 12 ? cur.substring(0, 11) + "…" : cur), this::switchRoutine);
+        Button[] activeBtn = new Button[1];
+        activeBtn[0] = square(squares, "", () -> {
+            active.setChecked(!active.isChecked());
+            styleActive(activeBtn[0]);
+        });
+        styleActive(activeBtn[0]);
         square(squares, "＋\nNeue\nRoutine", this::newRoutine);
-        square(squares, "✕\nRoutine\nlöschen", this::deleteRoutine);
         LinearLayout squares2 = new LinearLayout(this);
         box.addView(squares2);
+        square(squares2, "✕\nRoutine\nlöschen", this::deleteRoutine);
         square(squares2, "📋\nRoutine\nkopieren", this::copyRoutine);
         square(squares2, "📤\nRoutine\nteilen", () -> { if (save()) share(Routines.currentName(this)); });
-        square(squares2, "💾\nAlle\nexportieren", () -> { if (save()) exportRoutines(Routines.names(this)); });
         LinearLayout squares3 = new LinearLayout(this);
         box.addView(squares3);
+        square(squares3, "💾\nAlle\nexportieren", () -> { if (save()) exportRoutines(Routines.names(this)); });
         square(squares3, "📥\nRoutinen\nimportieren", this::importRoutines);
         square(squares3, "🕘\nVerlauf\nanzeigen", this::showHistory);
-        android.widget.Space filler = new android.widget.Space(this);
-        squares3.addView(filler, new LinearLayout.LayoutParams(0, 1, 1));
         overview = text("");
 
-        tile(page, "Starten", 0xFFD47E30, 0xFFFFB27A, DARK);
-        active = toggle("Routine aktiv (alle automatischen Auslöser)", "active");
-        Button saveButton = button("Speichern", () -> { });
+        tile(page, "", 0xFFD47E30, 0xFFFFB27A, DARK);
+        saveButton = button("Speichern", () -> { });
         saveButton.setOnClickListener(v -> {
             buzz(v);
             if (!save()) return; // Fehler wird als Hinweis angezeigt
             saveButton.setText("✓ Gespeichert");
             toast("Gespeichert");
-            saveButton.postDelayed(() -> saveButton.setText("Speichern"), 2500);
+            saveButton.postDelayed(() -> { if (!dirty()) saveButton.setText("Speichern"); }, 2500);
         });
-        button("Jetzt testen", () -> { if (save()) Runner.run(this, Routines.currentId(this), true); });
+        button("Starten: " + cur, () -> { if (save()) Runner.run(this, Routines.currentId(this), true); });
         status = text("");
         text("Mehrere aktive Routinen laufen unabhängig nebeneinander; zwei App-Starts liegen mindestens 4 Sekunden auseinander.");
 
@@ -287,6 +297,68 @@ public class MainActivity extends Activity {
         button("Datenschutz", () -> web("https://autoknigge.de/appstart/datenschutz.html"));
         button("Impressum", () -> web("https://autoknigge.de/impressum"));
         button("Eine Idee von autoknigge.de", () -> web("https://autoknigge.de"));
+
+        baseline = snapshot();
+        watchChanges();
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::confirmExit);
+        }
+    }
+
+    /** Alle Eingaben als Text, um Änderungen seit dem letzten Speichern zu erkennen. */
+    private String snapshot() {
+        StringBuilder sb = new StringBuilder();
+        collect(root, sb);
+        return sb.append(selected).append(devices).append(repeat).append(active.isChecked()).toString();
+    }
+
+    private void collect(View v, StringBuilder sb) {
+        if (v instanceof EditText) sb.append('|').append(((EditText) v).getText());
+        else if (v instanceof android.widget.CompoundButton) sb.append(((android.widget.CompoundButton) v).isChecked() ? '1' : '0');
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) collect(g.getChildAt(i), sb);
+        }
+    }
+
+    private boolean dirty() {
+        return !snapshot().equals(baseline);
+    }
+
+    /** Speichern-Knopf rot, solange etwas nicht gespeichert ist. */
+    private void watchChanges() {
+        saveButton.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                boolean d = dirty();
+                saveButton.setBackground(d ? framed(0xFFC62828, 0xFFE53935, 14) : orange());
+                saveButton.setTextColor(d ? Color.WHITE : DARK);
+                if (d) saveButton.setText("Speichern (nicht gespeichert)");
+                else if (saveButton.getText().toString().startsWith("Speichern (")) saveButton.setText("Speichern");
+                saveButton.postDelayed(this, 400);
+            }
+        }, 400);
+    }
+
+    private void confirmExit() {
+        if (!dirty()) {
+            finish();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Nicht gespeichert")
+                .setMessage("Die Änderungen an dieser Routine sind noch nicht gespeichert.")
+                .setPositiveButton("Speichern", (d, w) -> { if (save()) finish(); })
+                .setNegativeButton("Verwerfen", (d, w) -> finish())
+                .setNeutralButton("Zurück", null)
+                .show();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        confirmExit();
     }
 
     private void web(String url) {
@@ -321,6 +393,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(12);
         page.addView(box, lp);
+        if (title.isEmpty()) return;
         TextView head = text(title);
         head.setTextSize(19);
         head.setTypeface(Typeface.DEFAULT_BOLD);
@@ -354,7 +427,7 @@ public class MainActivity extends Activity {
         return framed(ORANGE, ORANGE_END, 14);
     }
 
-    private void square(LinearLayout row, String label, Runnable action) {
+    private Button square(LinearLayout row, String label, Runnable action) {
         Button b = new Button(this) {
             @Override
             protected void onMeasure(int width, int height) {
@@ -376,6 +449,15 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
         lp.setMargins(dp(4), dp(4), dp(4), 0);
         row.addView(b, lp);
+        return b;
+    }
+
+    private void styleActive(Button b) {
+        boolean on = active.isChecked();
+        b.setText(on ? "●\nRoutine\nAN" : "○\nRoutine\nAUS");
+        b.setBackground(on ? framed(0xFF2E8B2E, 0xFF5BB450, 14) : framed(0xFFB3261E, 0xFFE0503F, 14));
+        b.setTextColor(Color.WHITE);
+        b.setShadowLayer(dp(2), 0, dp(1), 0xE6000000);
     }
 
     private GradientDrawable round(int fill, int line, int radius) {
@@ -595,6 +677,7 @@ public class MainActivity extends Activity {
                 .apply();
         Plan.schedule(this);
         refresh();
+        baseline = snapshot();
         return true;
     }
 
