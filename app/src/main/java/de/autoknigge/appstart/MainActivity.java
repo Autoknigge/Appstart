@@ -992,7 +992,7 @@ public class MainActivity extends Activity {
         try {
             File dir = new File(getCacheDir(), "share");
             dir.mkdirs();
-            File file = new File(dir, "Appstart-Routine.json");
+            File file = new File(dir, "Appstart-" + fileName(name) + ".json");
             Files.write(file.toPath(), Routines.export(this, Collections.singletonList(name))
                     .getBytes(StandardCharsets.UTF_8));
             Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".files", file);
@@ -1007,6 +1007,12 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Routinenname als Dateiname: nur Buchstaben, Ziffern, Leerzeichen, Punkt, Unterstrich, Bindestrich. */
+    private static String fileName(String name) {
+        String n = name.replaceAll("[^\\p{L}\\p{N} ._-]", "").trim();
+        return n.isEmpty() ? "Routine" : n;
+    }
+
     private void exportRoutines(List<String> names) {
         if (names.isEmpty()) { toast("Noch keine Routine gespeichert"); return; }
         try {
@@ -1015,7 +1021,8 @@ public class MainActivity extends Activity {
         startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("application/json")
-                .putExtra(Intent.EXTRA_TITLE, "Appstart-Routinen.json"), 2);
+                .putExtra(Intent.EXTRA_TITLE, names.size() == 1
+                        ? "Appstart-" + fileName(names.get(0)) + ".json" : "Appstart-Routinen.json"), 2);
     }
 
     private void importRoutines() {
