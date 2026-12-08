@@ -141,6 +141,21 @@ final class Plan {
         return begin <= end ? minute >= begin && minute <= end : minute >= begin || minute <= end;
     }
 
+    /** "31.12.2026" -> Ende dieses Tages in Millisekunden; 0 bei Fehler. */
+    static long endOfDay(String text) {
+        Matcher m = Pattern.compile("(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})").matcher(text.trim());
+        if (!m.matches()) return 0;
+        Calendar c = Calendar.getInstance();
+        c.setLenient(false);
+        try {
+            c.set(Integer.parseInt(m.group(3)), Integer.parseInt(m.group(2)) - 1, Integer.parseInt(m.group(1)), 23, 59, 59);
+            c.set(Calendar.MILLISECOND, 999);
+            return c.getTimeInMillis();
+        } catch (IllegalArgumentException e) {
+            return 0;
+        }
+    }
+
     /** "24.12." -> {24, 12}; null bei Fehler. */
     static int[] parseDate(String text) {
         Matcher m = Pattern.compile("(\\d{1,2})\\.(\\d{1,2})\\.?").matcher(text.trim());

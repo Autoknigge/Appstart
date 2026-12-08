@@ -82,7 +82,7 @@ public class NfcActivity extends Activity {
         dialog.show();
         dialog.getWindow().getDecorView().performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         handler.postDelayed(() -> {
-            for (String id : start) Runner.run(this, id);
+            for (String id : start) Runner.run(this, id, true);
             dialog.dismiss();
         }, 3000);
     }

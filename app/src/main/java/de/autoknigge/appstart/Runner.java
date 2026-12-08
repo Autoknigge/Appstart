@@ -5,7 +5,13 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
+import android.media.AudioManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
+import android.os.BatteryManager;
+import java.util.Calendar;
 import android.location.LocationManager;
 import android.os.Handler;
 import android.os.Looper;
@@ -29,6 +35,15 @@ final class Runner {
 
     /** Läuft schon eine Routine, wird die nächste hinten angestellt. */
     static void run(Context context, String id) {
+        run(context, id, false, 0);
+    }
+
+    /** force = von Hand gestartet (Test, Kachel, Widget, NFC): keine Bedingungen. */
+    static void run(Context context, String id, boolean force) {
+        run(context, id, force, 0);
+    }
+
+    private static void run(Context context, String id, boolean force, int tries) {
         Context c = context.getApplicationContext();
         if (stop != null) {
             if (!id.equals(running) && !queue.contains(id)) queue.add(id);
@@ -39,11 +54,24 @@ final class Runner {
         List<String> links = Plan.parseLinks(p.getString("links", ""));
         if (links != null) apps.addAll(links); // erst die Apps, dann die Webseiten
         if (apps.isEmpty()) return;
+        if (!force) {
+            String why = skip(c, p);
+            if (why != null) {
+                History.add(c, name(c, id) + ": übersprungen (" + why + ")");
+                return;
+            }
+            if (inCall(c) && tries < 20) { // Anruf läuft: alle 30 s neu versuchen, höchstens 10 Minuten
+                if (tries == 0) History.add(c, name(c, id) + ": verschoben (Anruf)");
+                handler.postDelayed(() -> run(c, id, false, tries + 1), 30000);
+                return;
+            }
+        }
         if (!Settings.canDrawOverlays(c)) {
             Toast.makeText(c, "AppStart: Berechtigung „Über anderen Apps anzeigen“ fehlt", Toast.LENGTH_LONG).show();
             return;
         }
         running = id;
+        History.add(c, "▶ " + name(c, id));
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -85,6 +113,40 @@ final class Runner {
                 waitForLocation(c, p, apps, location, name, tries - 1);
             }
         }, 2000);
+    }
+
+    private static boolean inCall(Context c) {
+        int mode = c.getSystemService(AudioManager.class).getMode();
+        return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION
+                || mode == AudioManager.MODE_RINGTONE;
+    }
+
+    /** Grund, warum jetzt nicht gestartet wird; null = alles in Ordnung. */
+    private static String skip(Context c, SharedPreferences p) {
+        String until = p.getString("pauseUntil", "").trim();
+        if (!until.isEmpty()) {
+            long end = Plan.endOfDay(until);
+            if (end > 0 && System.currentTimeMillis() < end) return "pausiert bis " + until;
+        }
+        if (p.getBoolean("needCharger", false) && !c.getSystemService(BatteryManager.class).isCharging()) {
+            return "Handy lädt nicht";
+        }
+        if (p.getBoolean("needWifi", false)) {
+            ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
+            Network n = cm.getActiveNetwork();
+            NetworkCapabilities nc = n == null ? null : cm.getNetworkCapabilities(n);
+            if (nc == null || !nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return "kein WLAN";
+        }
+        List<Integer> from = Plan.parseTimes(p.getString("quietFrom", ""));
+        List<Integer> to = Plan.parseTimes(p.getString("quietTo", ""));
+        if (from != null && to != null && !from.isEmpty() && !to.isEmpty()) {
+            Calendar now = Calendar.getInstance();
+            int m = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
+            int a = from.get(0), b = to.get(0);
+            boolean inside = a <= b ? (m >= a && m < b) : (m >= a || m < b);
+            if (inside) return "Ruhezeit";
+        }
+        return null;
     }
 
     private static String name(Context c, String id) {

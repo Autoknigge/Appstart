@@ -73,6 +73,8 @@ public class MainActivity extends Activity {
     private static final int GREEN = 0xFF276221;
     private static final int GREEN_END = 0xFF5BB450;
     private LinearLayout box;
+    private EditText quietFrom, quietTo, pauseUntil;
+    private Switch needCharger, needWifi;
     private EditText times, minutes, from, to, seconds, gap, links, stopTimes, randomMin, randomMax;
     private Switch active, together, onBoot, btOn, btOff, needLocation, stopBtOn, stopBtOff, stopAtEnd, random;
     private final ToggleButton[] days = new ToggleButton[7];
@@ -217,6 +219,17 @@ public class MainActivity extends Activity {
         text("Sekunden Pause, bevor es zurück zum Startbildschirm geht (an: nach der letzten App, aus: nach jeder App; mind. 5)");
         seconds = field("" + Plan.prefs(this).getInt("seconds", 30), InputType.TYPE_CLASS_NUMBER);
 
+        tile(page, "Bedingungen", GREEN, 0xFF5BB450, Color.WHITE);
+        needCharger = toggle("Nur starten, wenn das Handy lädt", "needCharger");
+        needWifi = toggle("Nur starten, wenn WLAN verbunden ist", "needWifi");
+        text("Ruhezeit: nicht starten von (z. B. 22:00)");
+        quietFrom = field(Plan.prefs(this).getString("quietFrom", ""), InputType.TYPE_CLASS_TEXT);
+        text("bis (z. B. 06:00)");
+        quietTo = field(Plan.prefs(this).getString("quietTo", ""), InputType.TYPE_CLASS_TEXT);
+        text("Pausieren bis einschließlich (z. B. 31.12.2026, leer = nicht pausiert)");
+        pauseUntil = field(Plan.prefs(this).getString("pauseUntil", ""), InputType.TYPE_CLASS_TEXT);
+        text("Gilt für automatische Starts. Während eines Anrufs wartet AppStart bis zu 10 Minuten. „Jetzt testen“, Kachel, Widget und NFC starten immer.");
+
         tile(page, "Auslöser", GREEN, 0xFF5BB450, Color.WHITE);
         onBoot = toggle("Nach Handy-Neustart starten", "onBoot");
         btOn = toggle("Bei Bluetooth-Verbindung starten", "btOn");
@@ -252,7 +265,7 @@ public class MainActivity extends Activity {
             toast("Gespeichert");
             saveButton.postDelayed(() -> saveButton.setText("Speichern"), 2500);
         });
-        button("Jetzt testen", () -> { if (save()) Runner.run(this, Routines.currentId(this)); });
+        button("Jetzt testen", () -> { if (save()) Runner.run(this, Routines.currentId(this), true); });
         status = text("");
         text("Mehrere aktive Routinen laufen parallel; treffen sie zusammen, nacheinander.");
 
@@ -260,6 +273,8 @@ public class MainActivity extends Activity {
         button("Diese Routine teilen", () -> { if (save()) share(Routines.currentName(this)); });
         button("Alle Routinen exportieren", () -> { if (save()) exportRoutines(Routines.names(this)); });
         button("Routinen importieren", this::importRoutines);
+        button("Diese Routine kopieren", this::copyRoutine);
+        button("Verlauf anzeigen", this::showHistory);
 
         tile(page, "Hinweise und Rechtliches", 0xFF123A2E, 0xFF2B5848, LIGHT);
         setup = button("Einrichtung prüfen", this::showSetup);
@@ -503,6 +518,19 @@ public class MainActivity extends Activity {
             toast("Dasselbe Bluetooth-Ereignis kann nicht starten und stoppen");
             return false;
         }
+        String qf = quietFrom.getText().toString().trim();
+        String qt = quietTo.getText().toString().trim();
+        List<Integer> qfl = Plan.parseTimes(qf);
+        List<Integer> qtl = Plan.parseTimes(qt);
+        if (qfl == null || qtl == null || (qf.isEmpty() != qt.isEmpty())) {
+            toast("Ruhezeit: beide Uhrzeiten als 22:00 und 06:00 eingeben");
+            return false;
+        }
+        String pu = pauseUntil.getText().toString().trim();
+        if (!pu.isEmpty() && Plan.endOfDay(pu) == 0) {
+            toast("Pause-Datum bitte als 31.12.2026");
+            return false;
+        }
         int low = number(randomMin, 5);
         int high = number(randomMax, 15);
         if (random.isChecked() && (low < 1 || high < low)) {
@@ -544,6 +572,11 @@ public class MainActivity extends Activity {
                 .putString("to", u)
                 .putBoolean("together", together.isChecked())
                 .putBoolean("needLocation", needLocation.isChecked())
+                .putBoolean("needCharger", needCharger.isChecked())
+                .putBoolean("needWifi", needWifi.isChecked())
+                .putString("quietFrom", qf)
+                .putString("quietTo", qt)
+                .putString("pauseUntil", pu)
                 .putInt("seconds", Math.max(5, number(seconds, 30)))
                 .putInt("gap", Math.max(1, number(gap, 5)))
                 .putInt("days", dayMask())
@@ -802,6 +835,53 @@ public class MainActivity extends Activity {
                     Routines.create(this, n);
                     recreate();
                 })
+                .show();
+    }
+
+    private void copyRoutine() {
+        if (!save()) return;
+        android.content.SharedPreferences old = Plan.prefs(this);
+        EditText name = new EditText(this);
+        name.setText(Routines.currentName(this) + " Kopie");
+        new AlertDialog.Builder(this)
+                .setTitle("Routine kopieren")
+                .setView(name)
+                .setNegativeButton("Abbrechen", null)
+                .setPositiveButton("Kopieren", (d, w) -> {
+                    String n = name.getText().toString().trim();
+                    if (n.isEmpty() || Routines.names(this).contains(n)) {
+                        toast("Bitte einen neuen Namen eingeben");
+                        return;
+                    }
+                    java.util.Map<String, ?> all = old.getAll();
+                    Routines.create(this, n);
+                    android.content.SharedPreferences.Editor e = Plan.prefs(this).edit();
+                    for (java.util.Map.Entry<String, ?> en : all.entrySet()) {
+                        String k = en.getKey();
+                        Object v = en.getValue();
+                        if (k.equals("randomAt") || k.equals("tags") || k.equals("stopTags") || k.equals("active")) continue;
+                        if (v instanceof Boolean) e.putBoolean(k, (Boolean) v);
+                        else if (v instanceof Integer) e.putInt(k, (Integer) v);
+                        else if (v instanceof Long) e.putLong(k, (Long) v);
+                        else if (v instanceof String) e.putString(k, (String) v);
+                        else if (v instanceof Set) {
+                            @SuppressWarnings("unchecked") Set<String> set = new HashSet<>((Set<String>) v);
+                            e.putStringSet(k, set);
+                        }
+                    }
+                    e.putBoolean("active", false).apply(); // Kopie startet erst nach dem Aktivieren
+                    recreate();
+                })
+                .show();
+    }
+
+    private void showHistory() {
+        String h = History.text(this);
+        new AlertDialog.Builder(this)
+                .setTitle("Verlauf")
+                .setMessage(h.isEmpty() ? "Noch keine Starts." : h)
+                .setPositiveButton("Schließen", null)
+                .setNeutralButton("Leeren", (d, w) -> History.clear(this))
                 .show();
     }
 

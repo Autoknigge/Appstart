@@ -8,7 +8,9 @@ public class RunActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        Runner.run(this, Routines.currentId(this));
+        String id = getIntent().getStringExtra("id");
+        if (id == null || id.isEmpty()) id = Routines.currentId(this);
+        Runner.run(this, id, true);
         finish();
     }
 }
