@@ -89,6 +89,7 @@ public class MainActivity extends Activity {
     private final Set<String> devices = new HashSet<>();
     private TextView status, overview;
     private Button saveButton;
+    private com.google.android.gms.ads.AdView adView;
     private LinearLayout root;
     private String baseline = "";
     private LinearLayout chosen;
@@ -103,10 +104,15 @@ public class MainActivity extends Activity {
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(12), dp(12), dp(12), dp(12));
         ScrollView scroll = new ScrollView(this);
-        scroll.setFitsSystemWindows(true);
         scroll.setBackgroundColor(FOREST);
         scroll.addView(page);
-        setContentView(scroll);
+        LinearLayout frame = new LinearLayout(this);
+        frame.setOrientation(LinearLayout.VERTICAL);
+        frame.setFitsSystemWindows(true);
+        frame.setBackgroundColor(FOREST);
+        frame.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(frame);
+        adView = Ads.attach(this, frame);
         ImageView header = new ImageView(this);
         header.setImageResource(R.drawable.header);
         header.setAdjustViewBounds(true);
@@ -294,6 +300,7 @@ public class MainActivity extends Activity {
 
         tile(page, "Hinweise und Rechtliches", 0xFF123A2E, 0xFF2B5848, LIGHT);
         setup = button("Einrichtung prüfen", this::showSetup);
+        button("Werbe-Einstellungen", () -> Ads.privacyOptions(this));
         button("Datenschutz", () -> web("https://autoknigge.de/appstart/datenschutz.html"));
         button("Impressum", () -> web("https://autoknigge.de/impressum"));
         button("Eine Idee von autoknigge.de", () -> web("https://autoknigge.de"));
@@ -353,6 +360,24 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Verwerfen", (d, w) -> finish())
                 .setNeutralButton("Zurück", null)
                 .show();
+    }
+
+    @Override
+    protected void onPause() {
+        if (adView != null) adView.pause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (adView != null) adView.resume();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (adView != null) adView.destroy();
+        super.onDestroy();
     }
 
     @Override
