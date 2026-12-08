@@ -894,18 +894,44 @@ public class MainActivity extends Activity {
     private void switchRoutine() {
         if (!save()) return;
         List<String> names = Routines.names(this);
-        String[] labels = new String[names.size()];
-        for (int i = 0; i < labels.length; i++) {
-            boolean on = Routines.prefs(this, Routines.id(this, names.get(i))).getBoolean("active", false);
-            labels[i] = names.get(i) + (on ? "  (aktiv)" : "");
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(16), dp(8), dp(16), dp(8));
+        AlertDialog[] dialog = new AlertDialog[1];
+        for (String name : names) {
+            boolean on = Routines.prefs(this, Routines.id(this, name)).getBoolean("active", false);
+            Button b = new Button(this);
+            b.setAllCaps(false);
+            b.setText(name + (on ? "  (aktiv)" : "  (inaktiv)"));
+            b.setTextColor(Color.WHITE);
+            b.setTypeface(Typeface.DEFAULT_BOLD);
+            b.setShadowLayer(dp(2), 0, dp(1), 0xE6000000);
+            b.setBackground(on ? framed(0xFF2E8B2E, 0xFF5BB450, 14) : framed(0xFFB3261E, 0xFFE0503F, 14));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(8);
+            b.setLayoutParams(lp);
+            b.setOnClickListener(v -> {
+                buzz(v);
+                Routines.select(this, name);
+                dialog[0].dismiss();
+                recreate();
+            });
+            list.addView(b);
         }
-        new AlertDialog.Builder(this)
-                .setTitle("Routinen")
-                .setItems(labels, (d, i) -> {
-                    Routines.select(this, names.get(i));
-                    recreate();
-                })
-                .show();
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(list);
+        TextView title = new TextView(this);
+        title.setText("Routinen");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(20);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setPadding(dp(24), dp(20), dp(24), dp(4));
+        dialog[0] = new AlertDialog.Builder(this).setCustomTitle(title).setView(scroll).create();
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(FOREST);
+        bg.setCornerRadius(dp(18));
+        dialog[0].show();
+        dialog[0].getWindow().setBackgroundDrawable(bg);
     }
 
     private void newRoutine() {
