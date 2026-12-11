@@ -88,7 +88,7 @@ public class MainActivity extends Activity {
     private static boolean setupShown;
     private final Set<String> devices = new HashSet<>();
     private TextView status, overview;
-    private Button saveButton;
+    private Button saveButton, appsButton;
     private com.google.android.gms.ads.AdView adView;
     private LinearLayout root;
     private String baseline = "";
@@ -172,17 +172,23 @@ public class MainActivity extends Activity {
         saveButton = button("Speichern", () -> { });
         saveButton.setOnClickListener(v -> {
             buzz(v);
-            if (!save()) return; // Fehler wird als Hinweis angezeigt
-            saveButton.setText("✓ Gespeichert");
-            toast("Gespeichert");
-            saveButton.postDelayed(() -> { if (!dirty()) saveButton.setText("Speichern"); }, 2500);
+            saveButton.setText("↻  Speichere …");
+            saveButton.postDelayed(() -> {
+                if (!save()) { // Fehler wird als Hinweis angezeigt
+                    saveButton.setText("Speichern");
+                    return;
+                }
+                saveButton.setText("✓ Gespeichert");
+                toast("Gespeichert");
+                saveButton.postDelayed(() -> { if (!dirty()) saveButton.setText("Speichern"); }, 2500);
+            }, 450);
         });
         button("Starten: " + cur, () -> { if (save()) Runner.run(this, Routines.currentId(this), true); });
         status = text("");
         text("Mehrere aktive Routinen laufen unabhängig nebeneinander; zwei App-Starts liegen mindestens 4 Sekunden auseinander.");
 
         tile(page, "Apps", GREEN, 0xFF5BB450, Color.WHITE);
-        button("Apps auswählen", this::pickApps);
+        appsButton = button("Apps auswählen", this::pickApps);
         chosen = new LinearLayout(this);
         chosen.setOrientation(LinearLayout.VERTICAL);
         box.addView(chosen);
@@ -744,7 +750,7 @@ public class MainActivity extends Activity {
     private void pickApps() {
         if (loadingApps) return;
         loadingApps = true;
-        toast("Apps werden geladen …");
+        appsButton.setText("⏳  Apps auswählen");
         PackageManager pm = getPackageManager();
         new Thread(() -> {
             Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
@@ -762,6 +768,7 @@ public class MainActivity extends Activity {
             }
             runOnUiThread(() -> {
                 loadingApps = false;
+                appsButton.setText("Apps auswählen");
                 if (!isFinishing() && !isDestroyed()) showApps(packages, labels, icons);
             });
         }).start();
@@ -1120,6 +1127,9 @@ public class MainActivity extends Activity {
         readable(s, ink);
         s.setPadding(0, dp(8), 0, dp(8));
         s.setChecked(Plan.prefs(this).getBoolean(key, false));
+        int[][] st = {{android.R.attr.state_checked}, {}};
+        s.setThumbTintList(new android.content.res.ColorStateList(st, new int[]{0xFFE3B341, 0xFFFFFFFF}));
+        s.setTrackTintList(new android.content.res.ColorStateList(st, new int[]{0xFF8A6A12, 0xFF1B1B1B}));
         box.addView(s);
         return s;
     }
