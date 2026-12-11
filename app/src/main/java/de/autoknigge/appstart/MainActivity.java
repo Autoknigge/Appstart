@@ -265,9 +265,9 @@ public class MainActivity extends Activity {
         });
         gapText.setVisibility(together.isChecked() ? View.VISIBLE : View.GONE);
         gap.setVisibility(together.isChecked() ? View.VISIBLE : View.GONE);
-        text("Wartezeit in Sekunden (mind. 5)");
+        text("Wartezeit (mind. 5 sek)");
         seconds = field("" + Plan.prefs(this).getInt("seconds", 30), InputType.TYPE_CLASS_NUMBER);
-        text("Normal: Pause nach jeder App. Bei „schnell hintereinander“ oder Zufallsabstand: nur Pause nach der letzten App. Danach geht es zum Startbildschirm.");
+        text("Normal: Pause nach jeder App.\nBei „schnell hintereinander“ oder Zufallsabstand: Pause nach der letzten App der Routine.\nDanach: Startbildschirm.");
 
         tile(page, "Bedingungen", GREEN, 0xFF5BB450, Color.WHITE);
         needCharger = toggle("Nur starten, wenn das Handy lädt", "needCharger");
