@@ -1121,6 +1121,31 @@ public class MainActivity extends Activity {
         Toast.makeText(this, s, Toast.LENGTH_LONG).show();
     }
 
+    /** Schieber mit festen Farben und Rand: An = heller Grund, dunkelroter Knopf; Aus = dunkler Grund, weißer Knopf. */
+    private android.graphics.drawable.Drawable switchPart(boolean track, boolean thumb, boolean unused) {
+        android.graphics.drawable.StateListDrawable list = new android.graphics.drawable.StateListDrawable();
+        list.addState(new int[]{android.R.attr.state_checked}, switchShape(track, true));
+        list.addState(new int[]{}, switchShape(track, false));
+        return list;
+    }
+
+    private GradientDrawable switchShape(boolean track, boolean on) {
+        GradientDrawable g = new GradientDrawable();
+        if (track) {
+            g.setShape(GradientDrawable.RECTANGLE);
+            g.setCornerRadius(dp(16));
+            g.setColor(on ? 0xFFFFF3C4 : 0xFF1B1B1B);
+            g.setStroke(dp(2), on ? 0xFF000000 : 0xFFE3B341);
+            g.setSize(dp(54), dp(32));
+        } else {
+            g.setShape(GradientDrawable.OVAL);
+            g.setColor(on ? 0xFF8B0000 : 0xFFFFFFFF);
+            g.setStroke(dp(2), on ? 0xFFFFFFFF : 0xFF000000);
+            g.setSize(dp(26), dp(26));
+        }
+        return g;
+    }
+
     private Switch toggle(String label, String key) {
         Switch s = new Switch(this);
         s.setText(label);
@@ -1128,9 +1153,8 @@ public class MainActivity extends Activity {
         readable(s, ink);
         s.setPadding(0, dp(8), 0, dp(8));
         s.setChecked(Plan.prefs(this).getBoolean(key, false));
-        int[][] st = {{android.R.attr.state_checked}, {}};
-        s.setThumbTintList(new android.content.res.ColorStateList(st, new int[]{0xFF8B0000, 0xFFFFFFFF}));
-        s.setTrackTintList(new android.content.res.ColorStateList(st, new int[]{0xFFE3B341, 0xFF1B1B1B}));
+        s.setTrackDrawable(switchPart(true, false, true));
+        s.setThumbDrawable(switchPart(false, true, false));
         box.addView(s);
         return s;
     }
