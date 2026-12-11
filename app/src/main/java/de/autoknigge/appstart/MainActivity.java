@@ -1129,8 +1129,8 @@ public class MainActivity extends Activity {
         s.setPadding(0, dp(8), 0, dp(8));
         s.setChecked(Plan.prefs(this).getBoolean(key, false));
         int[][] st = {{android.R.attr.state_checked}, {}};
-        s.setThumbTintList(new android.content.res.ColorStateList(st, new int[]{0xFFE3B341, 0xFFFFFFFF}));
-        s.setTrackTintList(new android.content.res.ColorStateList(st, new int[]{0xFF8A6A12, 0xFF1B1B1B}));
+        s.setThumbTintList(new android.content.res.ColorStateList(st, new int[]{0xFF8B0000, 0xFFFFFFFF}));
+        s.setTrackTintList(new android.content.res.ColorStateList(st, new int[]{0xFFE3B341, 0xFF1B1B1B}));
         box.addView(s);
         return s;
     }
