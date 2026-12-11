@@ -265,7 +265,7 @@ public class MainActivity extends Activity {
         });
         gapText.setVisibility(together.isChecked() ? View.VISIBLE : View.GONE);
         gap.setVisibility(together.isChecked() ? View.VISIBLE : View.GONE);
-        text("Sekunden Pause, bevor es zurück zum Startbildschirm geht (an: nach der letzten App, aus: nach jeder App; mind. 5)");
+        text("Wartezeit in Sekunden: so lange bleibt jede App offen, nach der letzten geht es zum Startbildschirm (mind. 5)");
         seconds = field("" + Plan.prefs(this).getInt("seconds", 30), InputType.TYPE_CLASS_NUMBER);
 
         tile(page, "Bedingungen", GREEN, 0xFF5BB450, Color.WHITE);
