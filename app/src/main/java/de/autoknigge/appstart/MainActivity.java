@@ -227,11 +227,11 @@ public class MainActivity extends Activity {
             b.setMinWidth(0);
             b.setMinimumWidth(0);
             b.setOnCheckedChangeListener((v, on) -> {
-                v.setBackground(on ? framed(FOREST, FOREST, 10) : framed(0xFFFFD79A, 0xFFF2B766, 10));
-                v.setTextColor(on ? GOLD : DARK);
+                v.setBackground(on ? framed(0xFF2E8B2E, 0xFF5BB450, 10) : framed(0xFFB3261E, 0xFFE0503F, 10));
+                v.setTextColor(Color.WHITE);
             });
-            b.setBackground(framed(0xFFFFD79A, 0xFFF2B766, 10));
-            b.setTextColor(DARK);
+            b.setBackground(framed(0xFFB3261E, 0xFFE0503F, 10));
+            b.setTextColor(Color.WHITE);
             b.setChecked((Plan.prefs(this).getInt("days", 127) & (1 << i)) != 0);
             b.setOnClickListener(this::buzz);
             days[i] = b;
