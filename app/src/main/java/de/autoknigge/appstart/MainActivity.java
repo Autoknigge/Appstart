@@ -75,9 +75,9 @@ public class MainActivity extends Activity {
     private static final int GREEN_END = 0xFF5BB450;
     private LinearLayout box;
     private EditText quietFrom, quietTo, pauseUntil;
-    private Switch needCharger, needWifi, waitCall;
+    private ToggleButton needCharger, needWifi, waitCall;
     private EditText times, minutes, from, to, seconds, gap, links, stopTimes, randomMin, randomMax;
-    private Switch active, together, onBoot, btOn, btOff, needLocation, stopBtOn, stopBtOff, stopAtEnd, random;
+    private ToggleButton active, together, onBoot, btOn, btOff, needLocation, stopBtOn, stopBtOff, stopAtEnd, random;
     private final ToggleButton[] days = new ToggleButton[7];
     private LinearLayout week, monthBox, yearBox;
     private EditText monthDay, date;
@@ -142,7 +142,7 @@ public class MainActivity extends Activity {
         devices.addAll(Plan.prefs(this).getStringSet("btDevices", Collections.emptySet()));
 
         tile(page, "Routinen", 0xFF123A2E, 0xFF2B5848, LIGHT);
-        active = new Switch(this); // nicht sichtbar; der Schalter ist der Quadrat-Button
+        active = new ToggleButton(this); // nicht sichtbar; der Schalter ist der Quadrat-Button
         active.setChecked(Plan.prefs(this).getBoolean("active", false));
         LinearLayout squares = new LinearLayout(this);
         box.addView(squares);
@@ -1121,42 +1121,45 @@ public class MainActivity extends Activity {
         Toast.makeText(this, s, Toast.LENGTH_LONG).show();
     }
 
-    /** Schieber mit festen Farben und Rand: An = heller Grund, dunkelroter Knopf; Aus = dunkler Grund, weißer Knopf. */
-    private android.graphics.drawable.Drawable switchPart(boolean track, boolean thumb, boolean unused) {
-        android.graphics.drawable.StateListDrawable list = new android.graphics.drawable.StateListDrawable();
-        list.addState(new int[]{android.R.attr.state_checked}, switchShape(track, true));
-        list.addState(new int[]{}, switchShape(track, false));
-        return list;
+    /** Schalter als Knopf: grün „AN“, rot „AUS“, mit schwarzem und goldenem Rand. */
+    private void paint(ToggleButton b) {
+        boolean on = b.isChecked();
+        b.setText(on ? "AN" : "AUS");
+        b.setBackground(on ? framed(0xFF2E8B2E, 0xFF5BB450, 10) : framed(0xFFB3261E, 0xFFE0503F, 10));
+        b.setTextColor(Color.WHITE);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setShadowLayer(dp(2), 0, dp(1), 0xE6000000);
     }
 
-    private GradientDrawable switchShape(boolean track, boolean on) {
-        GradientDrawable g = new GradientDrawable();
-        if (track) {
-            g.setShape(GradientDrawable.RECTANGLE);
-            g.setCornerRadius(dp(16));
-            g.setColor(on ? 0xFFFFF3C4 : 0xFF1B1B1B);
-            g.setStroke(dp(2), on ? 0xFF000000 : 0xFFE3B341);
-            g.setSize(dp(54), dp(32));
-        } else {
-            g.setShape(GradientDrawable.OVAL);
-            g.setColor(on ? 0xFF8B0000 : 0xFFFFFFFF);
-            g.setStroke(dp(2), on ? 0xFFFFFFFF : 0xFF000000);
-            g.setSize(dp(26), dp(26));
-        }
-        return g;
-    }
-
-    private Switch toggle(String label, String key) {
-        Switch s = new Switch(this);
-        s.setText(label);
-        s.setTextColor(ink);
-        readable(s, ink);
-        s.setPadding(0, dp(8), 0, dp(8));
-        s.setChecked(Plan.prefs(this).getBoolean(key, false));
-        s.setTrackDrawable(switchPart(true, false, true));
-        s.setThumbDrawable(switchPart(false, true, false));
-        box.addView(s);
-        return s;
+    private ToggleButton toggle(String label, String key) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(6), 0, dp(6));
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextColor(ink);
+        readable(t, ink);
+        row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        ToggleButton b = new ToggleButton(this) {
+            @Override
+            public void setChecked(boolean checked) {
+                super.setChecked(checked);
+                paint(this);
+            }
+        };
+        b.setAllCaps(false);
+        b.setPadding(0, 0, 0, 0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setTextOn("AN");
+        b.setTextOff("AUS");
+        b.setOnClickListener(this::buzz);
+        b.setChecked(Plan.prefs(this).getBoolean(key, false));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(64), dp(40));
+        lp.setMargins(dp(8), 0, 0, 0);
+        row.addView(b, lp);
+        box.addView(row);
+        return b;
     }
 
     private int dayMask() {
