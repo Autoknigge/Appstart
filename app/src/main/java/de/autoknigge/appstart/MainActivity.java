@@ -89,6 +89,7 @@ public class MainActivity extends Activity {
     private final Set<String> devices = new HashSet<>();
     private TextView status, overview;
     private Button saveButton, appsButton;
+    private boolean saving;
     private com.google.android.gms.ads.AdView adView;
     private LinearLayout root;
     private String baseline = "";
@@ -172,8 +173,10 @@ public class MainActivity extends Activity {
         saveButton = button("Speichern", () -> { });
         saveButton.setOnClickListener(v -> {
             buzz(v);
-            saveButton.setText("↻  Speichere …");
+            saving = true;
+            spin(saveButton, "Speichere …", () -> saving, 0);
             saveButton.postDelayed(() -> {
+                saving = false;
                 if (!save()) { // Fehler wird als Hinweis angezeigt
                     saveButton.setText("Speichern");
                     return;
@@ -181,7 +184,7 @@ public class MainActivity extends Activity {
                 saveButton.setText("✓ Gespeichert");
                 toast("Gespeichert");
                 saveButton.postDelayed(() -> { if (!dirty()) saveButton.setText("Speichern"); }, 2500);
-            }, 450);
+            }, 900);
         });
         button("Starten: " + cur, () -> { if (save()) Runner.run(this, Routines.currentId(this), true); });
         status = text("");
@@ -347,6 +350,10 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 boolean d = dirty();
+                if (saving) { // Sanduhr läuft, Knopf nicht überschreiben
+                    saveButton.postDelayed(this, 400);
+                    return;
+                }
                 saveButton.setBackground(d ? framed(0xFFC62828, 0xFFE53935, 14) : orange());
                 saveButton.setTextColor(d ? Color.WHITE : DARK);
                 if (d) saveButton.setText("Speichern (nicht gespeichert)");
@@ -751,7 +758,7 @@ public class MainActivity extends Activity {
     private void pickApps() {
         if (loadingApps) return;
         loadingApps = true;
-        appsButton.setText("⏳  Apps auswählen");
+        spin(appsButton, "Apps auswählen", () -> loadingApps, 0);
         PackageManager pm = getPackageManager();
         new Thread(() -> {
             Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
@@ -1122,6 +1129,16 @@ public class MainActivity extends Activity {
     }
 
     /** Schalter als Knopf: grün „AN“, rot „AUS“, mit schwarzem und goldenem Rand. */
+    /** Große, sich „drehende“ Sanduhr vor dem Text, solange on wahr ist. */
+    private void spin(Button b, String label, java.util.function.BooleanSupplier on, int frame) {
+        if (!on.getAsBoolean()) return;
+        String g = frame % 2 == 0 ? "⏳" : "⌛";
+        android.text.SpannableString sp = new android.text.SpannableString(g + "  " + label);
+        sp.setSpan(new android.text.style.RelativeSizeSpan(1.7f), 0, g.length(), 0);
+        b.setText(sp);
+        b.postDelayed(() -> spin(b, label, on, frame + 1), 250);
+    }
+
     private void paint(ToggleButton b) {
         boolean on = b.isChecked();
         b.setText(on ? "AN" : "AUS");
