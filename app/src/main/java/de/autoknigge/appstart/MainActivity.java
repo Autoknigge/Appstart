@@ -457,8 +457,49 @@ public class MainActivity extends Activity {
         return layers;
     }
 
+    // 3D-Kacheln wie im PDF-Profi: gelb, amber, rot, braun, oliv, grün, ocker
+    private static final int[][] TILE_COLORS = {
+            {0xFFFFD75F, 0xFFE59B00, 0xFF704E02}, {0xFFFFBD62, 0xFFE17601, 0xFF6D3C05},
+            {0xFFF1836F, 0xFFAE3019, 0xFF551A0F}, {0xFFAA7D5D, 0xFF723E1B, 0xFF381F0F},
+            {0xFF98A853, 0xFF5D710F, 0xFF2E3709}, {0xFF4A7761, 0xFF204632, 0xFF0E2316},
+            {0xFFFFB753, 0xFFD88120, 0xFF914B0B}};
+    private int tileNr = 0;
+
+    private int tileInk(int idx) {
+        return idx % TILE_COLORS.length < 2 ? 0xFF2A1A06 : 0xFFFFE9A0;
+    }
+
+    private GradientDrawable shape(GradientDrawable.Orientation o, int[] colors, float[] radii) {
+        GradientDrawable d = new GradientDrawable(o, colors);
+        d.setCornerRadii(radii);
+        return d;
+    }
+
+    private float[] radii(int r) {
+        return new float[]{dp(r), dp(r), dp(r), dp(r), dp(r), dp(r), dp(r), dp(r)};
+    }
+
+    /** Glänzende 3D-Kachel: Schatten, Goldrahmen, gewölbte Fläche, Glanzlicht oben. */
+    private LayerDrawable tile3d(int idx) {
+        int[] c = TILE_COLORS[idx % TILE_COLORS.length];
+        GradientDrawable shadow = shape(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x99000000, 0x99000000}, radii(18));
+        GradientDrawable rim = shape(GradientDrawable.Orientation.TL_BR, new int[]{0xFFFFF3BD, 0xFFD9A93A, 0xFF4A2E10}, radii(18));
+        GradientDrawable face = shape(GradientDrawable.Orientation.TOP_BOTTOM, c, radii(15));
+        GradientDrawable sheen = shape(GradientDrawable.Orientation.TL_BR, new int[]{0x33FFFFFF, 0x00FFFFFF, 0x33000000}, radii(15));
+        GradientDrawable gloss = shape(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x80FFFFFF, 0x05FFFFFF},
+                new float[]{dp(12), dp(12), dp(12), dp(12), dp(26), dp(26), dp(26), dp(26)});
+        LayerDrawable l = new LayerDrawable(new Drawable[]{shadow, rim, face, sheen, gloss});
+        l.setLayerInset(0, dp(3), dp(7), 0, 0);
+        l.setLayerInset(1, 0, 0, dp(3), dp(6));
+        l.setLayerInset(2, dp(3), dp(3), dp(6), dp(9));
+        l.setLayerInset(3, dp(3), dp(3), dp(6), dp(9));
+        l.setLayerInset(4, dp(9), dp(6), dp(12), 0);
+        l.setLayerHeight(4, dp(34));
+        return l;
+    }
+
     private LayerDrawable orange() {
-        return framed(ORANGE, ORANGE_END, 14);
+        return tile3d(0);
     }
 
     private Button square(LinearLayout row, String label, Runnable action) {
@@ -470,12 +511,13 @@ public class MainActivity extends Activity {
         };
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextColor(DARK);
+        int idx = tileNr++;
+        b.setTextColor(tileInk(idx));
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setPadding(dp(4), dp(4), dp(4), dp(4));
+        b.setPadding(dp(6), dp(4), dp(10), dp(12));
         b.setMinWidth(0);
         b.setMinimumWidth(0);
-        b.setBackground(orange());
+        b.setBackground(tile3d(idx));
         b.setOnClickListener(v -> {
             buzz(v);
             action.run();
@@ -1248,9 +1290,11 @@ public class MainActivity extends Activity {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextColor(DARK);
+        int idx = tileNr++;
+        b.setTextColor(tileInk(idx));
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setBackground(orange());
+        b.setPadding(dp(10), dp(6), dp(14), dp(14));
+        b.setBackground(tile3d(idx));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(8);
         b.setLayoutParams(lp);
