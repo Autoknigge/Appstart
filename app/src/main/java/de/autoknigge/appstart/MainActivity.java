@@ -93,6 +93,8 @@ public class MainActivity extends Activity {
     private com.google.android.gms.ads.AdView adView;
     private LinearLayout root;
     private String baseline = "";
+    private String lastSnap = "", autoFailed = "";
+    private long lastChange = 0;
     private LinearLayout chosen;
     private String pendingExport;
     private final List<String> selected = new ArrayList<>();
@@ -186,7 +188,7 @@ public class MainActivity extends Activity {
                 saveButton.postDelayed(() -> { if (!dirty()) saveButton.setText("Speichern"); }, 2500);
             }, 900);
         });
-        button("Starten: " + cur, () -> { if (save()) Runner.run(this, Routines.currentId(this), true); });
+        button("Testen: " + cur, () -> { if (save()) Runner.run(this, Routines.currentId(this), true); });
         status = text("");
         text("Mehrere aktive Routinen laufen unabhängig nebeneinander; zwei App-Starts liegen mindestens 4 Sekunden auseinander.");
 
@@ -354,6 +356,21 @@ public class MainActivity extends Activity {
                     saveButton.postDelayed(this, 400);
                     return;
                 }
+                // Automatisch speichern, wenn 2 Sekunden lang nichts mehr geändert wurde und alles gültig ist
+                String now = snapshot();
+                long t = android.os.SystemClock.uptimeMillis();
+                if (!now.equals(lastSnap)) {
+                    lastSnap = now;
+                    lastChange = t;
+                } else if (d && t - lastChange >= 2000 && !now.equals(autoFailed)) {
+                    if (autoSave()) {
+                        d = false;
+                        saveButton.setText("✓ Automatisch gespeichert");
+                        saveButton.postDelayed(() -> { if (!dirty()) saveButton.setText("Speichern"); }, 2500);
+                    } else {
+                        autoFailed = now; // erst nach der nächsten Änderung wieder versuchen
+                    }
+                }
                 saveButton.setBackground(d ? framed(0xFFC62828, 0xFFE53935, 14) : orange());
                 saveButton.setTextColor(d ? Color.WHITE : DARK);
                 if (d) saveButton.setText("Speichern (nicht gespeichert)");
@@ -364,7 +381,7 @@ public class MainActivity extends Activity {
     }
 
     private void confirmExit() {
-        if (!dirty()) {
+        if (!dirty() || autoSave()) {
             finish();
             return;
         }
@@ -379,6 +396,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        if (saveButton != null && !saving && dirty()) autoSave();
         if (adView != null) adView.pause();
         super.onPause();
     }
@@ -668,7 +686,7 @@ public class MainActivity extends Activity {
         String f = from.getText().toString().trim();
         String u = to.getText().toString().trim();
         if (Plan.parseTimes(t) == null || Plan.parseTimes(f) == null || Plan.parseTimes(u) == null) {
-            Toast.makeText(this, "Uhrzeit bitte als 7:00, 18:30", Toast.LENGTH_LONG).show();
+            toast("Uhrzeit bitte als 7:00, 18:30");
             return false;
         }
         if (Plan.parseLinks(links.getText().toString()) == null) {
@@ -1166,8 +1184,21 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean silent = false; // beim automatischen Speichern keine Fehlermeldungen einblenden
+
     private void toast(String s) {
+        if (silent) return;
         Toast.makeText(this, s, Toast.LENGTH_LONG).show();
+    }
+
+    /** Speichert still, wenn alle Angaben gültig sind. Bei Fehlern passiert nichts (der Knopf bleibt rot). */
+    private boolean autoSave() {
+        silent = true;
+        try {
+            return save();
+        } finally {
+            silent = false;
+        }
     }
 
     /** Schalter als Knopf: grün „AN“, rot „AUS“, mit schwarzem und goldenem Rand. */
