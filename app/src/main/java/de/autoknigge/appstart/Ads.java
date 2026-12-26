@@ -40,6 +40,7 @@ final class Ads {
             MobileAds.initialize(ad.getContext());
         }
         if (!ad.isLoading()) ad.loadAd(new AdRequest.Builder().build());
+        if (ad.getContext() instanceof Activity) preloadInter((Activity) ad.getContext());
         if (!openAdTried && ad.getContext() instanceof Activity) { // Start-Anzeige nur einmal je App-Start
             openAdTried = true;
             Activity a = (Activity) ad.getContext();
@@ -54,6 +55,57 @@ final class Ads {
                         public void onAdFailedToLoad(LoadAdError error) { }
                     });
         }
+    }
+
+    private static com.google.android.gms.ads.interstitial.InterstitialAd inter;
+    private static boolean interLoading;
+    private static long lastInter;
+
+    /** Lädt die Zwischenanzeige im Voraus (nur wenn Werbung erlaubt ist). */
+    static void preloadInter(Activity a) {
+        if (inter != null || interLoading) return;
+        if (!UserMessagingPlatform.getConsentInformation(a).canRequestAds()) return;
+        interLoading = true;
+        com.google.android.gms.ads.interstitial.InterstitialAd.load(a.getApplicationContext(), a.getString(R.string.ad_inter_id),
+                new AdRequest.Builder().build(),
+                new com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback() {
+                    @Override
+                    public void onAdLoaded(com.google.android.gms.ads.interstitial.InterstitialAd ad) {
+                        inter = ad;
+                        interLoading = false;
+                    }
+
+                    @Override
+                    public void onAdFailedToLoad(LoadAdError error) {
+                        interLoading = false;
+                    }
+                });
+    }
+
+    /** Nach einer von Hand ausgelösten Aktion (Speichern, Export, Import): höchstens alle 5 Minuten, nie im Hintergrund. */
+    static void showInter(Activity a) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        com.google.android.gms.ads.interstitial.InterstitialAd ad = inter;
+        if (ad == null || a.isFinishing() || a.isDestroyed() || now - lastInter < 300_000L) {
+            preloadInter(a);
+            return;
+        }
+        ad.setFullScreenContentCallback(new com.google.android.gms.ads.FullScreenContentCallback() {
+            @Override
+            public void onAdDismissedFullScreenContent() {
+                inter = null;
+                preloadInter(a);
+            }
+
+            @Override
+            public void onAdFailedToShowFullScreenContent(com.google.android.gms.ads.AdError e) {
+                inter = null;
+                preloadInter(a);
+            }
+        });
+        lastInter = now;
+        inter = null;
+        ad.show(a);
     }
 
     /** Werbe-Einstellungen erneut öffnen (Pflicht in der EU). */

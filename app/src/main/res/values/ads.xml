@@ -2,5 +2,6 @@
 <resources>
     <string name="ad_app_id" translatable="false">ca-app-pub-7178658520690671~9617482949</string>
     <string name="ad_banner_id" translatable="false">ca-app-pub-7178658520690671/7969359351</string>
+    <string name="ad_inter_id" translatable="false">ca-app-pub-7178658520690671/4514129804</string>
     <string name="ad_start_id" translatable="false">ca-app-pub-7178658520690671/7489626011</string>
 </resources>

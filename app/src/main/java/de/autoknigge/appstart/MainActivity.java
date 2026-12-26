@@ -185,6 +185,7 @@ public class MainActivity extends Activity {
                 }
                 saveButton.setText("✓ Gespeichert");
                 toast("Gespeichert");
+                Ads.showInter(this);
                 saveButton.postDelayed(() -> { if (!dirty()) saveButton.setText("Speichern"); }, 2500);
             }, 900);
         });
@@ -1167,6 +1168,7 @@ public class MainActivity extends Activity {
                     out.write(json.getBytes(StandardCharsets.UTF_8));
                 }
                 toast("Exportiert");
+                Ads.showInter(this);
             } else if (request == 3) {
                 ByteArrayOutputStream buffer = new ByteArrayOutputStream();
                 try (InputStream in = getContentResolver().openInputStream(data.getData())) {
@@ -1178,6 +1180,7 @@ public class MainActivity extends Activity {
                 }
                 int count = Routines.importAll(this, new String(buffer.toByteArray(), StandardCharsets.UTF_8));
                 toast(count + " Routine(n) importiert. Zum Aktivieren laden.");
+                Ads.showInter(this);
             }
         } catch (IOException | JSONException | SecurityException e) {
             toast("Datei konnte nicht verarbeitet werden");
