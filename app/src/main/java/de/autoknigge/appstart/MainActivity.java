@@ -1092,12 +1092,30 @@ public class MainActivity extends Activity {
 
     private void showHistory() {
         String h = History.text(this);
-        new AlertDialog.Builder(this)
+        // Verlaufstext, darunter (falls erlaubt und geladen) eine native Anzeige
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(8), dp(24), dp(8));
+        TextView tv = new TextView(this);
+        tv.setText(h.isEmpty() ? "Noch keine Starts." : h);
+        tv.setTextSize(14);
+        box.addView(tv, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout adBox = new LinearLayout(this);
+        adBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams la = new LinearLayout.LayoutParams(-1, -2);
+        la.topMargin = dp(14);
+        box.addView(adBox, la);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(box);
+        AlertDialog dlg = new AlertDialog.Builder(this)
                 .setTitle("Verlauf")
-                .setMessage(h.isEmpty() ? "Noch keine Starts." : h)
+                .setView(sv)
                 .setPositiveButton("Schließen", null)
                 .setNeutralButton("Leeren", (d, w) -> History.clear(this))
-                .show();
+                .create();
+        dlg.setOnDismissListener(x -> Ads.releaseNative());
+        dlg.show();
+        Ads.loadNative(this, adBox);
     }
 
     private void deleteRoutine() {

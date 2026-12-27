@@ -118,4 +118,79 @@ final class Ads {
             Toast.makeText(a, "Keine Werbe-Einstellungen nötig", Toast.LENGTH_SHORT).show();
         }
     }
+
+    private static com.google.android.gms.ads.nativead.NativeAd nativeAd;
+
+    /** Native Anzeige im Verlauf. Bleibt unsichtbar, wenn Werbung nicht erlaubt oder nicht verfügbar ist. */
+    static void loadNative(Activity a, LinearLayout container) {
+        container.setVisibility(android.view.View.GONE);
+        if (!UserMessagingPlatform.getConsentInformation(a).canRequestAds()) return;
+        new com.google.android.gms.ads.AdLoader.Builder(a, a.getString(R.string.ad_native_id))
+                .forNativeAd(ad -> {
+                    if (a.isDestroyed() || a.isFinishing()) { ad.destroy(); return; }
+                    if (nativeAd != null) nativeAd.destroy();
+                    nativeAd = ad;
+                    container.removeAllViews();
+                    container.addView(buildNative(a, ad), new LinearLayout.LayoutParams(-1, -2));
+                    container.setVisibility(android.view.View.VISIBLE);
+                })
+                .withAdListener(new com.google.android.gms.ads.AdListener() {
+                    @Override
+                    public void onAdFailedToLoad(LoadAdError error) { container.setVisibility(android.view.View.GONE); }
+                })
+                .build().loadAd(new AdRequest.Builder().build());
+    }
+
+    static void releaseNative() {
+        if (nativeAd != null) { nativeAd.destroy(); nativeAd = null; }
+    }
+
+    private static android.view.View buildNative(Activity a, com.google.android.gms.ads.nativead.NativeAd ad) {
+        float d = a.getResources().getDisplayMetrics().density;
+        com.google.android.gms.ads.nativead.NativeAdView view = new com.google.android.gms.ads.nativead.NativeAdView(a);
+        LinearLayout col = new LinearLayout(a);
+        col.setOrientation(LinearLayout.VERTICAL);
+        android.widget.TextView badge = new android.widget.TextView(a);
+        badge.setText("Anzeige");
+        badge.setTextSize(11);
+        badge.setTextColor(0xFF1A1200);
+        badge.setBackgroundColor(0xFFE3B341);
+        badge.setPadding((int) (6 * d), (int) (1 * d), (int) (6 * d), (int) (1 * d));
+        col.addView(badge, new LinearLayout.LayoutParams(-2, -2));
+        android.widget.TextView head = new android.widget.TextView(a);
+        head.setText(ad.getHeadline());
+        head.setTextSize(16);
+        head.setTypeface(null, android.graphics.Typeface.BOLD);
+        LinearLayout.LayoutParams lh = new LinearLayout.LayoutParams(-1, -2);
+        lh.topMargin = (int) (6 * d);
+        col.addView(head, lh);
+        view.setHeadlineView(head);
+        com.google.android.gms.ads.nativead.MediaView media = new com.google.android.gms.ads.nativead.MediaView(a);
+        LinearLayout.LayoutParams lm = new LinearLayout.LayoutParams(-1, (int) (150 * d));
+        lm.topMargin = (int) (6 * d);
+        col.addView(media, lm);
+        view.setMediaView(media);
+        if (ad.getBody() != null) {
+            android.widget.TextView body = new android.widget.TextView(a);
+            body.setText(ad.getBody());
+            body.setTextSize(13);
+            LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(-1, -2);
+            lb.topMargin = (int) (6 * d);
+            col.addView(body, lb);
+            view.setBodyView(body);
+        }
+        if (ad.getCallToAction() != null) {
+            android.widget.Button cta = new android.widget.Button(a);
+            cta.setText(ad.getCallToAction());
+            cta.setAllCaps(false);
+            cta.setClickable(false); // Klicks verarbeitet das Werbe-SDK
+            LinearLayout.LayoutParams lc = new LinearLayout.LayoutParams(-1, -2);
+            lc.topMargin = (int) (8 * d);
+            col.addView(cta, lc);
+            view.setCallToActionView(cta);
+        }
+        view.addView(col);
+        view.setNativeAd(ad);
+        return view;
+    }
 }
