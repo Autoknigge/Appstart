@@ -33,6 +33,7 @@ import android.view.Gravity;
 import android.graphics.drawable.Drawable;
 import android.content.pm.ApplicationInfo;
 import android.content.ClipData;
+import android.graphics.PorterDuff;
 import android.app.AlarmManager;
 import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
@@ -145,6 +146,7 @@ public class MainActivity extends Activity {
         devices.addAll(Plan.prefs(this).getStringSet("btDevices", Collections.emptySet()));
 
         tile(page, "Routinen", 0xFF123A2E, 0xFF2B5848, LIGHT);
+        addTimedSwitch();
         active = new ToggleButton(this); // nicht sichtbar; der Schalter ist der Quadrat-Button
         active.setChecked(Plan.prefs(this).getBoolean("active", false));
         LinearLayout squares = new LinearLayout(this);
@@ -450,6 +452,35 @@ public class MainActivity extends Activity {
         TextView head = text(title);
         head.setTextSize(19);
         head.setTypeface(Typeface.DEFAULT_BOLD);
+    }
+
+    /** Setzt „alle an/aus“ samt Schalter rechts neben die Überschrift „Routinen“. */
+    private void addTimedSwitch() {
+        View head = box.getChildAt(box.getChildCount() - 1);
+        ViewGroup.LayoutParams old = head.getLayoutParams();
+        box.removeView(head);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(head, new LinearLayout.LayoutParams(0, -2, 1f));
+        Switch all = new Switch(this);
+        all.setText("alle an/aus");
+        all.setTextColor(LIGHT);
+        all.setTextSize(15);
+        all.setSwitchPadding(dp(10));
+        all.setMinHeight(dp(48));
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        all.setThumbTintList(new ColorStateList(states, new int[]{0xFFFFFFFF, 0xFFCFD6D2}));
+        all.setTrackTintList(new ColorStateList(states, new int[]{0xFF6FD36A, 0xFF7A8680}));
+        all.setTrackTintMode(PorterDuff.Mode.SRC_IN);
+        all.setChecked(Plan.timedOn(this));
+        all.setOnCheckedChangeListener((v, on) -> {
+            buzz(v);
+            Plan.setTimedOn(this, on);
+            updatePlanInfo();
+            toast(on ? "Zeitsteuerung an" : "Zeitsteuerung aus – Start von Hand geht weiterhin");
+        });
+        row.addView(all, new LinearLayout.LayoutParams(-2, -2));
+        box.addView(row, new LinearLayout.LayoutParams(-1, old == null ? -2 : old.height));
     }
 
     /** Weiße Schrift fett mit dunklem Schatten, damit sie auch auf hellem Grün lesbar bleibt. */
@@ -798,19 +829,26 @@ public class MainActivity extends Activity {
             readable(none, Color.WHITE);
             chosen.addView(none);
         }
+        updatePlanInfo();
+    }
+
+    private void updatePlanInfo() {
+        boolean timed = Plan.timedOn(this);
         StringBuilder all = new StringBuilder(Runner.state(this));
         for (String name : Routines.names(this)) {
             android.content.SharedPreferences p = Routines.prefs(this, Routines.id(this, name));
             if (!p.getBoolean("active", false)) continue;
-            long at = Plan.next(p);
+            long at = timed ? Plan.next(p) : 0;
             all.append("\n• ").append(name).append(": ").append(at != 0
                     ? DateFormat.format("dd.MM. HH:mm", at).toString()
+                    : !timed && Plan.next(p) != 0 ? "Zeitsteuerung aus"
                     : hasTrigger(p) ? "kein Termin, startet per Auslöser"
                     : "kein Zeitplan und kein Auslöser eingestellt");
         }
         overview.setText("Aktive Routinen (nächster Start):" + (all.toString().contains("•") ? "" : " keine") + all);
         long next = Plan.next(Plan.prefs(this));
-        status.setText(next == 0 ? "Kein Lauf geplant"
+        status.setText(!timed ? "Zeitsteuerung für alle Routinen ist aus"
+                : next == 0 ? "Kein Lauf geplant"
                 : "Nächster Lauf: " + DateFormat.format("dd.MM. HH:mm", next));
     }
 

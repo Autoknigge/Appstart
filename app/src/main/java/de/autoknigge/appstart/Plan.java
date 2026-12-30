@@ -50,6 +50,19 @@ final class Plan {
         return out;
     }
 
+    /** Hauptschalter „alle an/aus“: gilt nur für zeitgesteuerte Starts. */
+    static boolean timedOn(Context c) {
+        return c.getSharedPreferences("app", Context.MODE_PRIVATE).getBoolean("timedOn", true);
+    }
+
+    static void setTimedOn(Context c, boolean on) {
+        SharedPreferences.Editor e = c.getSharedPreferences("app", Context.MODE_PRIVATE).edit();
+        e.putBoolean("timedOn", on).commit();
+        // alte Zufallstermine verwerfen, damit nach dem Einschalten neu gezählt wird
+        if (on) for (String name : Routines.names(c)) Routines.prefs(c, Routines.id(c, name)).edit().remove("randomAt").apply();
+        schedule(c);
+    }
+
     /** Nächster Lauf in Millisekunden, 0 = keiner. */
     static long next(SharedPreferences p) {
         if (!p.getBoolean("active", false)) return 0;
@@ -225,6 +238,7 @@ final class Plan {
         SharedPreferences p = Routines.prefs(c, id);
         long at = kind.equals("stop") ? nextStop(p) : next(p);
         if (at == 0) return;
+        if (kind.equals("routine") && !timedOn(c)) return; // Stopp-Zeiten bleiben aktiv
         if (android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms())
             am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
         else
